@@ -13,6 +13,53 @@
 
 ---
 
+## Execution Notes — XcodeGen + CLI (FULL AUTOMATION MODE)
+
+**The project is bootstrapped via XcodeGen, not Xcode GUI.** This makes the entire pipeline scriptable. All subagents and humans use the same commands.
+
+**Commands every task uses:**
+```bash
+# After adding/renaming any .swift file:
+xcodegen generate
+
+# Build:
+xcodebuild -project WatchingYou.xcodeproj -scheme WatchingYou \
+  -destination 'platform=macOS' -derivedDataPath build build
+
+# Run all tests:
+xcodebuild -project WatchingYou.xcodeproj -scheme WatchingYou \
+  -destination 'platform=macOS' -derivedDataPath build test
+
+# Run only one test class:
+xcodebuild -project WatchingYou.xcodeproj -scheme WatchingYou \
+  -destination 'platform=macOS' -derivedDataPath build \
+  -only-testing:WatchingYouTests/SeedsTests test
+```
+
+**Source-of-truth files (committed to git):**
+- `project.yml` — XcodeGen spec
+- `WatchingYou/**/*.swift` — app source
+- `WatchingYouTests/**/*.swift` — test source
+- `.gitignore` excludes `*.xcodeproj/`, `build/`, `DerivedData/`
+
+**What XcodeGen handles automatically (so we don't):**
+- File → target inclusion (anything under `WatchingYou/` is in the app target)
+- Test target linkage (`@testable import WatchingYou` works)
+- GRDB Swift Package dependency
+- `LSUIElement = YES`, bundle ID, deployment target, ad-hoc signing
+- Generated `Info.plist` for the test target
+
+**Task rewrite — Phase 0 and Phase 1.1, 1.2 are already done in commit `8b17210`.** The plan tasks below for those sections describe the equivalent manual Xcode flow for documentation; the actual implementation is the XcodeGen `project.yml`. Begin execution at **Task 1.3 (Date+DayRange.swift)**.
+
+**Subagent guidelines:**
+1. Write Swift files directly to the filesystem under `WatchingYou/...` or `WatchingYouTests/...`.
+2. After creating new files, run `xcodegen generate` once to refresh `WatchingYou.xcodeproj`.
+3. Build with `xcodebuild ... build`; run tests with `xcodebuild ... test` (or `-only-testing:` for a specific test).
+4. Never edit `WatchingYou.xcodeproj/project.pbxproj` directly — it's regenerated. Edit `project.yml` if project settings need changes.
+5. Commit after each task (the plan specifies the message).
+
+---
+
 ## File Structure
 
 ```
