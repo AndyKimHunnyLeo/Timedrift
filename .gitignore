@@ -1,0 +1,17 @@
+## Build / generated
+DerivedData/
+build/
+.build/
+*.xcodeproj/
+
+## Xcode user state
+xcuserdata/
+*.xcuserstate
+*.xcworkspacedata
+.swiftpm/
+
+## macOS
+.DS_Store
+
+## Logs
+*.log
