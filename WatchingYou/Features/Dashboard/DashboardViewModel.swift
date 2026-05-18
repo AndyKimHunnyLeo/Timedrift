@@ -7,6 +7,7 @@ final class DashboardViewModel: ObservableObject {
     @Published var date: Date = Date()
     @Published var summary: DaySummary = .empty
     @Published var topApps: [AppUsage] = []
+    @Published var topSites: [DomainUsage] = []
     @Published var unclassified: [AppUsage] = []
     @Published var categories: [Category] = []
 
@@ -49,22 +50,24 @@ final class DashboardViewModel: ObservableObject {
 
     private func subscribe() {
         let day = date
-        let observation = ValueObservation.tracking { db -> (DaySummary, [AppUsage], [AppUsage], [Category]) in
+        let observation = ValueObservation.tracking { db -> (DaySummary, [AppUsage], [DomainUsage], [AppUsage], [Category]) in
             let now = Date()
             let summary = try DashboardQueries.summary(db, day: day, now: now)
             let top = try DashboardQueries.topApps(db, day: day, limit: 10, now: now)
+            let sites = try DashboardQueries.topDomains(db, day: day, limit: 10, now: now)
             let unclassified = try DashboardQueries.unclassifiedApps(db, day: day, now: now)
             let categories = try Category.order(Category.Columns.sortOrder).fetchAll(db)
-            return (summary, top, unclassified, categories)
+            return (summary, top, sites, unclassified, categories)
         }
 
         observationCancellable = observation
             .publisher(in: dbPool)
             .receive(on: DispatchQueue.main)
             .sink(receiveCompletion: { _ in },
-                  receiveValue: { [weak self] summary, top, unclassified, categories in
+                  receiveValue: { [weak self] summary, top, sites, unclassified, categories in
                       self?.summary = summary
                       self?.topApps = top
+                      self?.topSites = sites
                       self?.unclassified = unclassified
                       self?.categories = categories
                   })
@@ -88,16 +91,18 @@ final class DashboardViewModel: ObservableObject {
     private func refreshFromTicker() async {
         let day = date
         do {
-            let result = try await dbPool.read { db -> (DaySummary, [AppUsage], [AppUsage]) in
+            let result = try await dbPool.read { db -> (DaySummary, [AppUsage], [DomainUsage], [AppUsage]) in
                 let now = Date()
                 let summary = try DashboardQueries.summary(db, day: day, now: now)
                 let top = try DashboardQueries.topApps(db, day: day, limit: 10, now: now)
+                let sites = try DashboardQueries.topDomains(db, day: day, limit: 10, now: now)
                 let unclassified = try DashboardQueries.unclassifiedApps(db, day: day, now: now)
-                return (summary, top, unclassified)
+                return (summary, top, sites, unclassified)
             }
             self.summary = result.0
             self.topApps = result.1
-            self.unclassified = result.2
+            self.topSites = result.2
+            self.unclassified = result.3
         } catch {
             print("[Dashboard] ticker refresh failed: \(error)")
         }

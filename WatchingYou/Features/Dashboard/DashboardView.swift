@@ -12,6 +12,11 @@ struct DashboardView: View {
                 Divider()
                 AppRankingView(apps: viewModel.topApps,
                                categories: viewModel.categories)
+                if !viewModel.topSites.isEmpty {
+                    Divider()
+                    TopSitesView(sites: viewModel.topSites,
+                                 categories: viewModel.categories)
+                }
                 Divider()
                 UnclassifiedListView(
                     apps: viewModel.unclassified,
