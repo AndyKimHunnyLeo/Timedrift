@@ -20,6 +20,10 @@ struct WatchingYouApp: App {
             PermissionsView(permissions: tracker.permissions)
         }
         .defaultSize(width: 460, height: 360)
+
+        Settings {
+            SettingsView(tracker: tracker, settings: AppSettings.shared)
+        }
     }
 
     private var menuBarSymbol: String {
