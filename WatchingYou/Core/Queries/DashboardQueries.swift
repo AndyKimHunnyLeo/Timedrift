@@ -16,11 +16,12 @@ struct AppUsage: Equatable, Identifiable {
 }
 
 enum DashboardQueries {
-    /// Returns total seconds spent in `day` per categoryId, clipped to the day's bounds.
-    static func summary(_ db: Database, day: Date) throws -> DaySummary {
+    /// Returns total seconds spent in `day` per categoryId, clipped to the day's bounds
+    /// and to `now` (so an open session doesn't claim time until midnight).
+    static func summary(_ db: Database, day: Date, now: Date = Date()) throws -> DaySummary {
         var summary = DaySummary()
-        for activity in try overlappingActivities(db, day: day) {
-            let seconds = clippedDuration(activity, day: day)
+        for activity in try overlappingActivities(db, day: day, now: now) {
+            let seconds = clippedDuration(activity, day: day, now: now)
             guard seconds > 0, let categoryId = activity.categoryId else { continue }
             summary.byCategory[categoryId, default: 0] += seconds
         }
@@ -28,23 +29,24 @@ enum DashboardQueries {
     }
 
     /// Apps ranked by total seconds within the day; top `limit` results.
-    static func topApps(_ db: Database, day: Date, limit: Int) throws -> [AppUsage] {
-        try aggregate(activities: try overlappingActivities(db, day: day), day: day)
+    static func topApps(_ db: Database, day: Date, limit: Int, now: Date = Date()) throws -> [AppUsage] {
+        let acts = try overlappingActivities(db, day: day, now: now)
+        return aggregate(activities: acts, day: day, now: now)
             .sorted { $0.seconds > $1.seconds }
             .prefix(limit)
             .map { $0 }
     }
 
     /// Activities with NULL categoryId in the given day, grouped by app.
-    static func unclassifiedApps(_ db: Database, day: Date) throws -> [AppUsage] {
-        let pool = try overlappingActivities(db, day: day).filter { $0.categoryId == nil }
-        return try aggregate(activities: pool, day: day)
+    static func unclassifiedApps(_ db: Database, day: Date, now: Date = Date()) throws -> [AppUsage] {
+        let pool = try overlappingActivities(db, day: day, now: now).filter { $0.categoryId == nil }
+        return aggregate(activities: pool, day: day, now: now)
             .sorted { $0.seconds > $1.seconds }
     }
 
     // MARK: - Helpers
 
-    private static func overlappingActivities(_ db: Database, day: Date) throws -> [Activity] {
+    private static func overlappingActivities(_ db: Database, day: Date, now: Date) throws -> [Activity] {
         let (start, end) = day.dayRange
         return try Activity
             .filter(Activity.Columns.startTime < end)
@@ -52,14 +54,15 @@ enum DashboardQueries {
             .fetchAll(db)
     }
 
-    private static func clippedDuration(_ activity: Activity, day: Date) -> TimeInterval {
+    private static func clippedDuration(_ activity: Activity, day: Date, now: Date) -> TimeInterval {
         let (start, end) = day.dayRange
         let clipStart = max(activity.startTime, start)
-        let clipEnd = min(activity.endTime ?? end, end)
-        return clipEnd.timeIntervalSince(clipStart)
+        let effectiveEnd = activity.endTime ?? now
+        let clipEnd = min(effectiveEnd, end, now)
+        return max(0, clipEnd.timeIntervalSince(clipStart))
     }
 
-    private static func aggregate(activities: [Activity], day: Date) -> [AppUsage] {
+    private static func aggregate(activities: [Activity], day: Date, now: Date) -> [AppUsage] {
         struct Accumulator {
             var bundleId: String
             var appName: String
@@ -68,7 +71,7 @@ enum DashboardQueries {
         }
         var byBundle: [String: Accumulator] = [:]
         for activity in activities {
-            let seconds = clippedDuration(activity, day: day)
+            let seconds = clippedDuration(activity, day: day, now: now)
             guard seconds > 0 else { continue }
             if var existing = byBundle[activity.bundleId] {
                 existing.seconds += seconds
