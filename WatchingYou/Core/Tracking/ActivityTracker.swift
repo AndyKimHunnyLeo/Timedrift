@@ -67,6 +67,8 @@ final class ActivityTracker: ObservableObject {
     }
 
     func start() {
+        guard pollTimer == nil else { return }
+
         let settings = AppSettings.shared
         pollingInterval = settings.pollingInterval
         idleThreshold = settings.idleThreshold

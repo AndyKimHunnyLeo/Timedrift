@@ -40,22 +40,45 @@ struct WatchingYouApp: App {
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    private var welcomeWindow: NSWindow?
+    private var launchWindow: NSWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
             return
         }
+
+        let tracker = ActivityTracker.shared
+        tracker.start()
+
         let settings = AppSettings.shared
+
+        if tracker.permissions.accessibility != .granted {
+            presentPermissionsWindow(permissions: tracker.permissions)
+            return
+        }
+
         guard !settings.hasShownWelcome else { return }
         presentWelcomeDashboard()
         settings.hasShownWelcome = true
     }
 
+    private func presentPermissionsWindow(permissions: PermissionsManager) {
+        let hosting = NSHostingController(rootView: PermissionsView(permissions: permissions))
+        let window = NSWindow(contentViewController: hosting)
+        window.title = "Watching You — Permission needed"
+        window.styleMask = [.titled, .closable, .resizable]
+        window.setContentSize(NSSize(width: 480, height: 380))
+        window.center()
+        window.isReleasedWhenClosed = false
+        window.makeKeyAndOrderFront(nil)
+        launchWindow = window
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
     private func presentWelcomeDashboard() {
         let hosting = NSHostingController(rootView: WelcomeDashboardView(
             onClose: { [weak self] in
-                self?.welcomeWindow?.close()
+                self?.launchWindow?.close()
             }
         ))
 
@@ -66,7 +89,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.center()
         window.isReleasedWhenClosed = false
         window.makeKeyAndOrderFront(nil)
-        welcomeWindow = window
+        launchWindow = window
         NSApp.activate(ignoringOtherApps: true)
     }
 }
