@@ -57,9 +57,12 @@ final class ActivityTracker: ObservableObject {
         self.windowMonitor = windowMonitor
         self.idleDetector = idleDetector
         self.permissions = permissions
+        let engine = RuleEngine(dbPool: dbPool)
         self.recorder = SessionRecorder(
             dbPool: dbPool,
-            classify: { _, _ in nil }   // wired in Phase 4
+            classify: { bundleId, title in
+                engine.classify(bundleId: bundleId, windowTitle: title)
+            }
         )
     }
 
