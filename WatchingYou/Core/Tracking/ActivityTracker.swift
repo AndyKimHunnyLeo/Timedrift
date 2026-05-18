@@ -72,8 +72,8 @@ final class ActivityTracker: ObservableObject {
         let engine = RuleEngine(dbPool: dbPool)
         self.recorder = SessionRecorder(
             dbPool: dbPool,
-            classify: { bundleId, title in
-                engine.classify(bundleId: bundleId, windowTitle: title)
+            classify: { bundleId, title, domain in
+                engine.classify(bundleId: bundleId, windowTitle: title, domain: domain)
             }
         )
     }
@@ -186,37 +186,33 @@ final class ActivityTracker: ObservableObject {
 
         let title = windowMonitor.windowTitle(forPID: app.pid)
 
+        // Fetch the browser tab (if applicable) BEFORE recording the activity,
+        // so RuleEngine can classify the activity by domain.
+        let tab: BrowserTab? = {
+            guard let browser = KnownBrowser(bundleId: app.bundleId) else { return nil }
+            guard permissions.automation == .granted else { return nil }
+            return browserMonitor.currentTab(for: browser)
+        }()
+        let domain = tab.flatMap { URLDomain.normalized(from: $0.url) }
+
         let activityId: Int64?
         do {
-            activityId = try recorder.record(app: app, windowTitle: title)
+            activityId = try recorder.record(app: app, windowTitle: title, domain: domain)
         } catch {
             status = .error("Record failed: \(error.localizedDescription)")
             return
         }
 
-        recordBrowserTabIfApplicable(app: app, activityId: activityId)
+        recordBrowserVisit(activityId: activityId, tab: tab)
     }
 
-    private func recordBrowserTabIfApplicable(app: ActiveApp, activityId: Int64?) {
-        guard let activityId else {
+    private func recordBrowserVisit(activityId: Int64?, tab: BrowserTab?) {
+        guard let activityId, let tab else {
             closePendingBrowserVisit()
             return
         }
-        guard let browser = KnownBrowser(bundleId: app.bundleId) else {
-            closePendingBrowserVisit()
-            return
-        }
-        guard permissions.automation == .granted else {
-            closePendingBrowserVisit()
-            return
-        }
-
-        if let tab = browserMonitor.currentTab(for: browser) {
-            try? visitRecorder.record(activityId: activityId, tab: tab)
-            lastBrowserActivityId = activityId
-        } else {
-            closePendingBrowserVisit()
-        }
+        try? visitRecorder.record(activityId: activityId, tab: tab)
+        lastBrowserActivityId = activityId
     }
 
     private func closePendingBrowserVisit() {

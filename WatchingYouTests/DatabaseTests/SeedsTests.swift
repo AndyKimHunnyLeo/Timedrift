@@ -27,7 +27,7 @@ final class SeedsTests: XCTestCase {
         let excludedApps = try db.dbPool.read { try ExcludedApp.fetchAll($0) }
 
         XCTAssertEqual(categories.count, 3)
-        XCTAssertEqual(rules.count, 10)
+        XCTAssertEqual(rules.count, 20)  // 10 app + 10 domain
         XCTAssertEqual(excludedApps.count, 6)
     }
 

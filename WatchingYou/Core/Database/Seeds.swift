@@ -46,7 +46,8 @@ enum Seeds {
             .filter(Category.Columns.key == Category.SystemKey.play)
             .fetchOne(db)!.id!
 
-        let defaults: [(priority: Int, bundleId: String, categoryId: Int64)] = [
+        // App rules (priority 10/20)
+        let appRules: [(priority: Int, bundleId: String, categoryId: Int64)] = [
             (10, "com.apple.dt.Xcode", workId),
             (10, "com.microsoft.VSCode", workId),
             (10, "com.todesktop.230313mzl4w4u92", workId),
@@ -58,26 +59,61 @@ enum Seeds {
             (20, "com.colliderli.iina", playId),
             (20, "com.hnc.Discord", playId),
         ]
-
-        for value in defaults {
-            let exists = try Rule
-                .filter(Rule.Columns.pattern == value.bundleId)
-                .filter(Rule.Columns.isSeeded == true)
-                .fetchCount(db) > 0
-            if exists { continue }
-
-            var rule = Rule(id: nil,
-                            uuid: UUID().uuidString,
-                            priority: value.priority,
-                            matchType: .app,
-                            pattern: value.bundleId,
-                            categoryId: value.categoryId,
-                            enabled: true,
-                            isSeeded: true,
-                            createdAt: now,
-                            updatedAt: now)
-            try rule.insert(db)
+        for value in appRules {
+            try insertSeededRuleIfMissing(db, matchType: .app,
+                                          priority: value.priority,
+                                          pattern: value.bundleId,
+                                          categoryId: value.categoryId,
+                                          now: now)
         }
+
+        // Domain rules (priority 8, higher than app so browser usage of a
+        // known site overrides the browser's own app rule).
+        let domainRules: [(domain: String, categoryId: Int64)] = [
+            ("github.com", workId),
+            ("docs.google.com", workId),
+            ("notion.so", workId),
+            ("www.notion.so", workId),
+            ("linear.app", workId),
+            ("figma.com", workId),
+            ("youtube.com", playId),
+            ("netflix.com", playId),
+            ("twitch.tv", playId),
+            ("reddit.com", playId),
+        ]
+        for value in domainRules {
+            try insertSeededRuleIfMissing(db, matchType: .domain,
+                                          priority: 8,
+                                          pattern: value.domain,
+                                          categoryId: value.categoryId,
+                                          now: now)
+        }
+    }
+
+    private static func insertSeededRuleIfMissing(_ db: Database,
+                                                  matchType: RuleMatchType,
+                                                  priority: Int,
+                                                  pattern: String,
+                                                  categoryId: Int64,
+                                                  now: Date) throws {
+        let exists = try Rule
+            .filter(Rule.Columns.matchType == matchType.rawValue)
+            .filter(Rule.Columns.pattern == pattern)
+            .filter(Rule.Columns.isSeeded == true)
+            .fetchCount(db) > 0
+        if exists { return }
+
+        var rule = Rule(id: nil,
+                        uuid: UUID().uuidString,
+                        priority: priority,
+                        matchType: matchType,
+                        pattern: pattern,
+                        categoryId: categoryId,
+                        enabled: true,
+                        isSeeded: true,
+                        createdAt: now,
+                        updatedAt: now)
+        try rule.insert(db)
     }
 
     private static func seedExcludedApps(_ db: Database, selfBundleId: String) throws {

@@ -60,4 +60,59 @@ final class RuleEngineTests: XCTestCase {
         let id = engine.classify(bundleId: "com.apple.dt.Xcode", windowTitle: nil)
         XCTAssertEqual(id, neutralId)
     }
+
+    // MARK: - Domain matching
+
+    func test_classify_returnsWork_forSeededGithubDomain() throws {
+        let id = engine.classify(bundleId: "com.apple.Safari",
+                                 windowTitle: nil,
+                                 domain: "github.com")
+        XCTAssertEqual(id, try categoryId(for: "work"))
+    }
+
+    func test_classify_returnsPlay_forSeededYoutubeDomain() throws {
+        let id = engine.classify(bundleId: "com.google.Chrome",
+                                 windowTitle: nil,
+                                 domain: "youtube.com")
+        XCTAssertEqual(id, try categoryId(for: "play"))
+    }
+
+    /// Domain rule (priority 8) overrides an app rule that would otherwise win.
+    func test_classify_domainBeatsApp_whenBothMatch() throws {
+        let workId = try categoryId(for: "work")
+        // Seed a "Safari is play" app rule that would normally apply, then
+        // verify that visiting github.com still classifies as work.
+        try db.dbPool.write { db in
+            var rule = Rule(id: nil,
+                            uuid: UUID().uuidString,
+                            priority: 10,
+                            matchType: .app,
+                            pattern: "com.apple.Safari",
+                            categoryId: try categoryId(for: "play"),
+                            enabled: true,
+                            isSeeded: false,
+                            createdAt: Date(),
+                            updatedAt: Date())
+            try rule.insert(db)
+        }
+        let id = engine.classify(bundleId: "com.apple.Safari",
+                                 windowTitle: nil,
+                                 domain: "github.com")
+        XCTAssertEqual(id, workId)
+    }
+
+    /// No domain match: falls through to the app rule.
+    func test_classify_domainMissingThenAppMatch() throws {
+        let id = engine.classify(bundleId: "com.apple.dt.Xcode",
+                                 windowTitle: nil,
+                                 domain: "unknown-site.example")
+        XCTAssertEqual(id, try categoryId(for: "work"))
+    }
+
+    func test_classify_nilDomain_behavesLikeBefore() throws {
+        let id = engine.classify(bundleId: "com.spotify.client",
+                                 windowTitle: nil,
+                                 domain: nil)
+        XCTAssertEqual(id, try categoryId(for: "play"))
+    }
 }

@@ -8,11 +8,25 @@ final class RuleEngine {
         self.dbPool = dbPool
     }
 
-    /// V1: bundleId equality match on enabled rules, lowest priority wins.
-    /// Falls back to the `neutral` category if no rule matches.
-    func classify(bundleId: String, windowTitle: String?) -> Int64? {
+    /// Resolves a categoryId for the given activity context. Match priority:
+    /// 1. `.domain` rule for `domain` (only if domain is non-nil)
+    /// 2. `.app` rule for `bundleId`
+    /// 3. Fallback to the `neutral` system category.
+    /// Within each match type, the lowest `priority` integer wins.
+    func classify(bundleId: String, windowTitle: String?, domain: String? = nil) -> Int64? {
         do {
             return try dbPool.read { db -> Int64? in
+                if let domain, !domain.isEmpty {
+                    if let matched = try Rule
+                        .filter(Rule.Columns.enabled == true)
+                        .filter(Rule.Columns.matchType == RuleMatchType.domain.rawValue)
+                        .filter(Rule.Columns.pattern == domain)
+                        .order(Rule.Columns.priority)
+                        .fetchOne(db) {
+                        return matched.categoryId
+                    }
+                }
+
                 if let matched = try Rule
                     .filter(Rule.Columns.enabled == true)
                     .filter(Rule.Columns.matchType == RuleMatchType.app.rawValue)
@@ -21,6 +35,7 @@ final class RuleEngine {
                     .fetchOne(db) {
                     return matched.categoryId
                 }
+
                 return try Category
                     .filter(Category.Columns.key == Category.SystemKey.neutral)
                     .fetchOne(db)?.id

@@ -3,9 +3,9 @@ import GRDB
 
 final class SessionRecorder {
     private let dbPool: DatabasePool
-    private let classify: (String, String?) -> Int64?
+    private let classify: (String, String?, String?) -> Int64?
 
-    init(dbPool: DatabasePool, classify: @escaping (String, String?) -> Int64?) {
+    init(dbPool: DatabasePool, classify: @escaping (String, String?, String?) -> Int64?) {
         self.dbPool = dbPool
         self.classify = classify
     }
@@ -13,7 +13,7 @@ final class SessionRecorder {
     /// Returns the id of the open activity row after the call (either the
     /// existing one if this was a no-op, or the newly inserted one).
     @discardableResult
-    func record(app: ActiveApp, windowTitle: String?, now: Date = Date()) throws -> Int64? {
+    func record(app: ActiveApp, windowTitle: String?, domain: String? = nil, now: Date = Date()) throws -> Int64? {
         try dbPool.write { db in
             let current = try Activity
                 .filter(Activity.Columns.endTime == nil)
@@ -39,7 +39,7 @@ final class SessionRecorder {
                 startTime: now,
                 endTime: nil,
                 isIdle: false,
-                categoryId: self.classify(app.bundleId, windowTitle),
+                categoryId: self.classify(app.bundleId, windowTitle, domain),
                 createdAt: now
             )
             try row.insert(db)

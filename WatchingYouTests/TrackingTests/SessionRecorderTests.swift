@@ -19,7 +19,7 @@ final class SessionRecorderTests: XCTestCase {
             try Category.filter(Category.Columns.key == "neutral").fetchOne($0)
         }!.id!
 
-        let classifier: (String, String?) -> Int64? = { [workId, neutralId] bundleId, _ in
+        let classifier: (String, String?, String?) -> Int64? = { [workId, neutralId] bundleId, _, _ in
             bundleId == "com.apple.dt.Xcode" ? workId : neutralId
         }
         recorder = SessionRecorder(dbPool: db.dbPool, classify: classifier)
