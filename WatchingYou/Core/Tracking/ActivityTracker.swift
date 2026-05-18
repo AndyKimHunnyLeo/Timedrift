@@ -1,0 +1,182 @@
+import Foundation
+import AppKit
+import Combine
+import GRDB
+
+@MainActor
+final class ActivityTracker: ObservableObject {
+    static let shared: ActivityTracker = {
+        ActivityTracker(
+            dbPool: DatabaseManager.shared.dbPool,
+            appMonitor: AppMonitor(),
+            windowMonitor: WindowMonitor(),
+            idleDetector: IdleDetector(),
+            permissions: PermissionsManager()
+        )
+    }()
+
+    enum Status: Equatable {
+        case stopped
+        case running
+        case pausedByUser
+        case pausedNoPermission
+        case pausedDeveloperMode
+        case error(String)
+    }
+
+    @Published private(set) var status: Status = .stopped
+    @Published var isPaused: Bool = false {
+        didSet { updateStatus() }
+    }
+    @Published var developerMode: Bool = false {
+        didSet { updateStatus() }
+    }
+
+    let permissions: PermissionsManager
+
+    private let dbPool: DatabasePool
+    private let appMonitor: AppMonitoring
+    private let windowMonitor: WindowMonitoring
+    private let idleDetector: IdleDetecting
+    private let recorder: SessionRecorder
+
+    private var pollTimer: Timer?
+    private var permissionTimer: Timer?
+    private var notificationTokens: [NSObjectProtocol] = []
+
+    var pollingInterval: TimeInterval = 5.0
+    var idleThreshold: TimeInterval = 180.0
+
+    init(dbPool: DatabasePool,
+         appMonitor: AppMonitoring,
+         windowMonitor: WindowMonitoring,
+         idleDetector: IdleDetecting,
+         permissions: PermissionsManager) {
+        self.dbPool = dbPool
+        self.appMonitor = appMonitor
+        self.windowMonitor = windowMonitor
+        self.idleDetector = idleDetector
+        self.permissions = permissions
+        self.recorder = SessionRecorder(
+            dbPool: dbPool,
+            classify: { _, _ in nil }   // wired in Phase 4
+        )
+    }
+
+    func start() {
+        do {
+            try recorder.cleanupOrphaned()
+        } catch {
+            status = .error("Cleanup failed: \(error.localizedDescription)")
+            return
+        }
+
+        subscribeToWorkspaceNotifications()
+        schedulePolling()
+        schedulePermissionCheck()
+        updateStatus()
+    }
+
+    func stop() {
+        pollTimer?.invalidate()
+        pollTimer = nil
+        permissionTimer?.invalidate()
+        permissionTimer = nil
+        notificationTokens.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0) }
+        notificationTokens.removeAll()
+        try? recorder.closePending()
+        status = .stopped
+    }
+
+    // MARK: - Status
+
+    private func updateStatus() {
+        if pollTimer == nil { status = .stopped; return }
+        if developerMode { status = .pausedDeveloperMode; return }
+        if isPaused { status = .pausedByUser; return }
+        if permissions.accessibility != .granted { status = .pausedNoPermission; return }
+        status = .running
+    }
+
+    // MARK: - Polling
+
+    private func schedulePolling() {
+        let timer = Timer(timeInterval: pollingInterval, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.tick() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        pollTimer = timer
+    }
+
+    private func schedulePermissionCheck() {
+        let timer = Timer(timeInterval: 2.0, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                self?.permissions.pollAndUpdate()
+                self?.updateStatus()
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        permissionTimer = timer
+    }
+
+    func tick() {
+        guard !developerMode, !isPaused else { return }
+        guard permissions.accessibility == .granted else { return }
+
+        if idleDetector.isIdle(threshold: idleThreshold) {
+            try? recorder.closePending(isIdle: true)
+            return
+        }
+
+        guard let app = appMonitor.currentApp() else { return }
+
+        do {
+            if try isExcluded(bundleId: app.bundleId) {
+                try recorder.closePending()
+                return
+            }
+        } catch {
+            status = .error("Exclusion check failed: \(error.localizedDescription)")
+            return
+        }
+
+        let title = windowMonitor.windowTitle(forPID: app.pid)
+
+        do {
+            try recorder.record(app: app, windowTitle: title)
+        } catch {
+            status = .error("Record failed: \(error.localizedDescription)")
+        }
+    }
+
+    private func isExcluded(bundleId: String) throws -> Bool {
+        try dbPool.read { db in
+            try ExcludedApp
+                .filter(ExcludedApp.Columns.bundleId == bundleId)
+                .fetchCount(db) > 0
+        }
+    }
+
+    // MARK: - Workspace notifications
+
+    private func subscribeToWorkspaceNotifications() {
+        let nc = NSWorkspace.shared.notificationCenter
+        let names: [NSNotification.Name] = [
+            NSWorkspace.willSleepNotification,
+            NSWorkspace.screensDidSleepNotification,
+            NSWorkspace.sessionDidResignActiveNotification,
+        ]
+        for name in names {
+            let token = nc.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                try? self?.recorder.closePending()
+            }
+            notificationTokens.append(token)
+        }
+        let wakeToken = nc.addObserver(
+            forName: NSWorkspace.didWakeNotification,
+            object: nil,
+            queue: .main
+        ) { _ in /* next tick handles it */ }
+        notificationTokens.append(wakeToken)
+    }
+}
