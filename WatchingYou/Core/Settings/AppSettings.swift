@@ -17,6 +17,10 @@ final class AppSettings: ObservableObject {
         didSet { UserDefaults.standard.set(developerMode, forKey: Keys.devMode) }
     }
 
+    @Published var hasShownWelcome: Bool {
+        didSet { UserDefaults.standard.set(hasShownWelcome, forKey: Keys.welcome) }
+    }
+
     private init() {
         let defaults = UserDefaults.standard
         let storedPolling = defaults.double(forKey: Keys.polling)
@@ -24,11 +28,13 @@ final class AppSettings: ObservableObject {
         self.pollingInterval = storedPolling == 0 ? 5.0 : storedPolling
         self.idleThreshold = storedIdle == 0 ? 180.0 : storedIdle
         self.developerMode = defaults.bool(forKey: Keys.devMode)
+        self.hasShownWelcome = defaults.bool(forKey: Keys.welcome)
     }
 
     private enum Keys {
         static let polling = "settings.pollingInterval"
         static let idle = "settings.idleThreshold"
         static let devMode = "settings.developerMode"
+        static let welcome = "settings.hasShownWelcome"
     }
 }
