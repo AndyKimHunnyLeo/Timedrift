@@ -87,15 +87,19 @@ struct PermissionsView: View {
                     Text("Accessibility access granted")
                         .font(.title3)
                         .bold()
-                    Text("Tracking will start within a few seconds.")
+                    Text("App-level tracking will start within a few seconds.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
             }
 
+            Divider()
+
+            automationRow
+
             Text("If the dashboard still shows zero after a minute, click **Quit & Restart** below. macOS sometimes needs the app to be re-launched after the permission toggle.")
-                .font(.callout)
+                .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
@@ -111,6 +115,37 @@ struct PermissionsView: View {
                 .foregroundStyle(.secondary)
 
                 Spacer()
+            }
+        }
+    }
+
+    private var automationRow: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: permissions.automation == .granted
+                      ? "checkmark.seal.fill"
+                      : "safari")
+                    .foregroundStyle(permissions.automation == .granted ? .green : .tint)
+                Text("Browser automation (optional)")
+                    .font(.headline)
+                Spacer()
+                Circle()
+                    .fill(permissions.automation == .granted ? Color.green : Color.orange)
+                    .frame(width: 10, height: 10)
+                Text(permissions.automation == .granted ? "Granted" : "Not granted")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Text("Lets Watching You read your active Safari / Chrome tab URL so the dashboard can break time down per website. Without this, browsers appear as a single lump.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if permissions.automation != .granted {
+                Button("Grant browser automation") {
+                    permissions.requestAutomation()
+                }
             }
         }
     }

@@ -40,6 +40,7 @@ targets:
         LSUIElement: true
         LSMinimumSystemVersion: "13.0"
         NSHumanReadableCopyright: "Copyright © 2026 Supahuman Limited. All rights reserved."
+        NSAppleEventsUsageDescription: "Watching You reads the URL of your active browser tab to show per-site time."
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: ai.supahuman.WatchingYou
