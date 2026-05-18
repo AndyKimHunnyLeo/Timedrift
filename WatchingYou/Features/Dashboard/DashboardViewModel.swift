@@ -11,7 +11,8 @@ final class DashboardViewModel: ObservableObject {
     @Published var categories: [Category] = []
 
     private let dbPool: DatabasePool
-    private var cancellable: AnyCancellable?
+    private var observationCancellable: AnyCancellable?
+    private var tickerCancellable: AnyCancellable?
 
     init(dbPool: DatabasePool = DatabaseManager.shared.dbPool) {
         self.dbPool = dbPool
@@ -57,7 +58,7 @@ final class DashboardViewModel: ObservableObject {
             return (summary, top, unclassified, categories)
         }
 
-        cancellable = observation
+        observationCancellable = observation
             .publisher(in: dbPool)
             .receive(on: DispatchQueue.main)
             .sink(receiveCompletion: { _ in },
@@ -67,5 +68,38 @@ final class DashboardViewModel: ObservableObject {
                       self?.unclassified = unclassified
                       self?.categories = categories
                   })
+
+        startTickerIfToday()
+    }
+
+    /// Re-runs the queries every 5s so an open session (no DB write) still
+    /// shows growing time on the dashboard. Only active when viewing today.
+    private func startTickerIfToday() {
+        tickerCancellable?.cancel()
+        tickerCancellable = nil
+        guard Calendar.current.isDateInToday(date) else { return }
+        tickerCancellable = Timer.publish(every: 5, on: .main, in: .common)
+            .autoconnect()
+            .sink { [weak self] _ in
+                Task { @MainActor in await self?.refreshFromTicker() }
+            }
+    }
+
+    private func refreshFromTicker() async {
+        let day = date
+        do {
+            let result = try await dbPool.read { db -> (DaySummary, [AppUsage], [AppUsage]) in
+                let now = Date()
+                let summary = try DashboardQueries.summary(db, day: day, now: now)
+                let top = try DashboardQueries.topApps(db, day: day, limit: 10, now: now)
+                let unclassified = try DashboardQueries.unclassifiedApps(db, day: day, now: now)
+                return (summary, top, unclassified)
+            }
+            self.summary = result.0
+            self.topApps = result.1
+            self.unclassified = result.2
+        } catch {
+            print("[Dashboard] ticker refresh failed: \(error)")
+        }
     }
 }
