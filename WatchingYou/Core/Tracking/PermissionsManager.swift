@@ -14,7 +14,12 @@ final class PermissionsManager: ObservableObject {
 
     init() {
         refresh()
-        refreshAutomation(askIfNeeded: false)
+        // AEDeterminePermissionToAutomateTarget can hang under XCTest's
+        // sandboxed test runner. Skip the automation probe in tests; we
+        // never assert on its result anyway.
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+            refreshAutomation(askIfNeeded: false)
+        }
     }
 
     // MARK: - Accessibility
@@ -51,7 +56,9 @@ final class PermissionsManager: ObservableObject {
         if newStatus != accessibility {
             accessibility = newStatus
         }
-        refreshAutomation(askIfNeeded: false)
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+            refreshAutomation(askIfNeeded: false)
+        }
         return newStatus
     }
 

@@ -10,7 +10,10 @@ final class SessionRecorder {
         self.classify = classify
     }
 
-    func record(app: ActiveApp, windowTitle: String?, now: Date = Date()) throws {
+    /// Returns the id of the open activity row after the call (either the
+    /// existing one if this was a no-op, or the newly inserted one).
+    @discardableResult
+    func record(app: ActiveApp, windowTitle: String?, now: Date = Date()) throws -> Int64? {
         try dbPool.write { db in
             let current = try Activity
                 .filter(Activity.Columns.endTime == nil)
@@ -19,7 +22,7 @@ final class SessionRecorder {
             if let current,
                current.bundleId == app.bundleId,
                current.windowTitle == windowTitle {
-                return
+                return current.id
             }
 
             if var current {
@@ -40,6 +43,7 @@ final class SessionRecorder {
                 createdAt: now
             )
             try row.insert(db)
+            return row.id
         }
     }
 

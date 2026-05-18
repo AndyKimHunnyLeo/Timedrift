@@ -6,12 +6,15 @@ import GRDB
 @MainActor
 final class ActivityTracker: ObservableObject {
     static let shared: ActivityTracker = {
-        ActivityTracker(
-            dbPool: DatabaseManager.shared.dbPool,
+        let dbPool = DatabaseManager.shared.dbPool
+        return ActivityTracker(
+            dbPool: dbPool,
             appMonitor: AppMonitor(),
             windowMonitor: WindowMonitor(),
             idleDetector: IdleDetector(),
-            permissions: PermissionsManager()
+            permissions: PermissionsManager(),
+            browserMonitor: BrowserMonitor(),
+            visitRecorder: VisitRecorder(dbPool: dbPool)
         )
     }()
 
@@ -39,12 +42,15 @@ final class ActivityTracker: ObservableObject {
     private let windowMonitor: WindowMonitoring
     private let idleDetector: IdleDetecting
     private let recorder: SessionRecorder
+    private let browserMonitor: BrowserMonitoring
+    private let visitRecorder: VisitRecorder
 
     private var pollTimer: Timer?
     private var permissionTimer: Timer?
     private var notificationTokens: [NSObjectProtocol] = []
     private var permissionsCancellable: AnyCancellable?
     private var lastAccessibilityStatus: PermissionStatus = .denied
+    private var lastBrowserActivityId: Int64?
 
     var pollingInterval: TimeInterval = 5.0
     var idleThreshold: TimeInterval = 180.0
@@ -53,12 +59,16 @@ final class ActivityTracker: ObservableObject {
          appMonitor: AppMonitoring,
          windowMonitor: WindowMonitoring,
          idleDetector: IdleDetecting,
-         permissions: PermissionsManager) {
+         permissions: PermissionsManager,
+         browserMonitor: BrowserMonitoring,
+         visitRecorder: VisitRecorder) {
         self.dbPool = dbPool
         self.appMonitor = appMonitor
         self.windowMonitor = windowMonitor
         self.idleDetector = idleDetector
         self.permissions = permissions
+        self.browserMonitor = browserMonitor
+        self.visitRecorder = visitRecorder
         let engine = RuleEngine(dbPool: dbPool)
         self.recorder = SessionRecorder(
             dbPool: dbPool,
@@ -114,7 +124,9 @@ final class ActivityTracker: ObservableObject {
         notificationTokens.removeAll()
         permissionsCancellable?.cancel()
         permissionsCancellable = nil
+        try? visitRecorder.closeAllPending()
         try? recorder.closePending()
+        lastBrowserActivityId = nil
         status = .stopped
     }
 
@@ -154,6 +166,7 @@ final class ActivityTracker: ObservableObject {
         guard permissions.accessibility == .granted else { return }
 
         if idleDetector.isIdle(threshold: idleThreshold) {
+            closePendingBrowserVisit()
             try? recorder.closePending(isIdle: true)
             return
         }
@@ -162,6 +175,7 @@ final class ActivityTracker: ObservableObject {
 
         do {
             if try isExcluded(bundleId: app.bundleId) {
+                closePendingBrowserVisit()
                 try recorder.closePending()
                 return
             }
@@ -172,10 +186,43 @@ final class ActivityTracker: ObservableObject {
 
         let title = windowMonitor.windowTitle(forPID: app.pid)
 
+        let activityId: Int64?
         do {
-            try recorder.record(app: app, windowTitle: title)
+            activityId = try recorder.record(app: app, windowTitle: title)
         } catch {
             status = .error("Record failed: \(error.localizedDescription)")
+            return
+        }
+
+        recordBrowserTabIfApplicable(app: app, activityId: activityId)
+    }
+
+    private func recordBrowserTabIfApplicable(app: ActiveApp, activityId: Int64?) {
+        guard let activityId else {
+            closePendingBrowserVisit()
+            return
+        }
+        guard let browser = KnownBrowser(bundleId: app.bundleId) else {
+            closePendingBrowserVisit()
+            return
+        }
+        guard permissions.automation == .granted else {
+            closePendingBrowserVisit()
+            return
+        }
+
+        if let tab = browserMonitor.currentTab(for: browser) {
+            try? visitRecorder.record(activityId: activityId, tab: tab)
+            lastBrowserActivityId = activityId
+        } else {
+            closePendingBrowserVisit()
+        }
+    }
+
+    private func closePendingBrowserVisit() {
+        if let lastId = lastBrowserActivityId {
+            try? visitRecorder.closePending(activityId: lastId)
+            lastBrowserActivityId = nil
         }
     }
 
@@ -198,7 +245,11 @@ final class ActivityTracker: ObservableObject {
         ]
         for name in names {
             let token = nc.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                try? self?.recorder.closePending()
+                Task { @MainActor [weak self] in
+                    try? self?.visitRecorder.closeAllPending()
+                    try? self?.recorder.closePending()
+                    self?.lastBrowserActivityId = nil
+                }
             }
             notificationTokens.append(token)
         }
