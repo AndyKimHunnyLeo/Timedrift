@@ -67,6 +67,11 @@ final class ActivityTracker: ObservableObject {
     }
 
     func start() {
+        let settings = AppSettings.shared
+        pollingInterval = settings.pollingInterval
+        idleThreshold = settings.idleThreshold
+        developerMode = settings.developerMode
+
         do {
             try recorder.cleanupOrphaned()
         } catch {
