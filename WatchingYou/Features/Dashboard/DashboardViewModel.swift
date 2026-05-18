@@ -49,9 +49,10 @@ final class DashboardViewModel: ObservableObject {
     private func subscribe() {
         let day = date
         let observation = ValueObservation.tracking { db -> (DaySummary, [AppUsage], [AppUsage], [Category]) in
-            let summary = try DashboardQueries.summary(db, day: day)
-            let top = try DashboardQueries.topApps(db, day: day, limit: 10)
-            let unclassified = try DashboardQueries.unclassifiedApps(db, day: day)
+            let now = Date()
+            let summary = try DashboardQueries.summary(db, day: day, now: now)
+            let top = try DashboardQueries.topApps(db, day: day, limit: 10, now: now)
+            let unclassified = try DashboardQueries.unclassifiedApps(db, day: day, now: now)
             let categories = try Category.order(Category.Columns.sortOrder).fetchAll(db)
             return (summary, top, unclassified, categories)
         }

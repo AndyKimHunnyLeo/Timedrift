@@ -12,10 +12,10 @@ final class MenuBarViewModel: ObservableObject {
 
     init(dbPool: DatabasePool = DatabaseManager.shared.dbPool) {
         self.dbPool = dbPool
-        let today = Date()
         cancellable = ValueObservation
             .tracking { db -> (DaySummary, [Category]) in
-                let summary = try DashboardQueries.summary(db, day: today)
+                let now = Date()
+                let summary = try DashboardQueries.summary(db, day: now, now: now)
                 let categories = try Category.order(Category.Columns.sortOrder).fetchAll(db)
                 return (summary, categories)
             }
