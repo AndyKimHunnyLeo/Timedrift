@@ -43,6 +43,8 @@ final class ActivityTracker: ObservableObject {
     private var pollTimer: Timer?
     private var permissionTimer: Timer?
     private var notificationTokens: [NSObjectProtocol] = []
+    private var permissionsCancellable: AnyCancellable?
+    private var lastAccessibilityStatus: PermissionStatus = .denied
 
     var pollingInterval: TimeInterval = 5.0
     var idleThreshold: TimeInterval = 180.0
@@ -84,7 +86,23 @@ final class ActivityTracker: ObservableObject {
         subscribeToWorkspaceNotifications()
         schedulePolling()
         schedulePermissionCheck()
+        observePermissionTransitions()
         updateStatus()
+    }
+
+    private func observePermissionTransitions() {
+        lastAccessibilityStatus = permissions.accessibility
+        permissionsCancellable = permissions.$accessibility
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] status in
+                guard let self else { return }
+                let previous = self.lastAccessibilityStatus
+                self.lastAccessibilityStatus = status
+                self.updateStatus()
+                if previous != .granted, status == .granted {
+                    self.tick()
+                }
+            }
     }
 
     func stop() {
@@ -94,6 +112,8 @@ final class ActivityTracker: ObservableObject {
         permissionTimer = nil
         notificationTokens.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0) }
         notificationTokens.removeAll()
+        permissionsCancellable?.cancel()
+        permissionsCancellable = nil
         try? recorder.closePending()
         status = .stopped
     }

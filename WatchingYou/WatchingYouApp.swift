@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import Combine
 
 @main
 struct WatchingYouApp: App {
@@ -41,6 +42,7 @@ struct WatchingYouApp: App {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var launchWindow: NSWindow?
+    private var permissionsCancellable: AnyCancellable?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
@@ -54,6 +56,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         if tracker.permissions.accessibility != .granted {
             presentPermissionsWindow(permissions: tracker.permissions)
+            observePermissionGrant(permissions: tracker.permissions)
             return
         }
 
@@ -63,16 +66,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func presentPermissionsWindow(permissions: PermissionsManager) {
-        let hosting = NSHostingController(rootView: PermissionsView(permissions: permissions))
+        let hosting = NSHostingController(rootView: PermissionsView(
+            permissions: permissions,
+            onOpenDashboard: { [weak self] in
+                self?.transitionToDashboardFromPermissions()
+            }
+        ))
         let window = NSWindow(contentViewController: hosting)
         window.title = "Watching You — Permission needed"
         window.styleMask = [.titled, .closable, .resizable]
-        window.setContentSize(NSSize(width: 480, height: 380))
+        window.setContentSize(NSSize(width: 500, height: 420))
         window.center()
         window.isReleasedWhenClosed = false
         window.makeKeyAndOrderFront(nil)
         launchWindow = window
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    private func observePermissionGrant(permissions: PermissionsManager) {
+        permissionsCancellable = permissions.$accessibility
+            .receive(on: DispatchQueue.main)
+            .removeDuplicates()
+            .sink { [weak self] status in
+                guard status == .granted else { return }
+                NSApp.requestUserAttention(.informationalRequest)
+                self?.launchWindow?.makeKeyAndOrderFront(nil)
+                NSApp.activate(ignoringOtherApps: true)
+            }
+    }
+
+    private func transitionToDashboardFromPermissions() {
+        permissionsCancellable?.cancel()
+        permissionsCancellable = nil
+        launchWindow?.close()
+        launchWindow = nil
+        presentWelcomeDashboard()
+        AppSettings.shared.hasShownWelcome = true
     }
 
     private func presentWelcomeDashboard() {

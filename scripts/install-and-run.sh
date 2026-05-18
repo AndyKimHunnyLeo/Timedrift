@@ -33,6 +33,14 @@ if [[ ! -d "$BUILD_PATH" ]]; then
   exit 1
 fi
 
+echo "→ Stopping any running WatchingYou processes"
+# Kill any prior instance (from either build path or installed path) so we don't
+# end up with two menu-bar icons fighting over Accessibility trust on different
+# bundle paths.
+pkill -f 'WatchingYou.app/Contents/MacOS/WatchingYou' 2>/dev/null || true
+# Give the system a moment to release the bundle file handles.
+sleep 0.5
+
 echo "→ Installing to $INSTALL_PATH"
 mkdir -p "$INSTALL_DIR"
 ditto "$BUILD_PATH" "$INSTALL_PATH"
