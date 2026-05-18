@@ -15,6 +15,13 @@ struct AppUsage: Equatable, Identifiable {
     let categoryId: Int64?
 }
 
+struct DomainUsage: Equatable, Identifiable {
+    var id: String { domain }
+    let domain: String
+    let seconds: TimeInterval
+    let categoryId: Int64?
+}
+
 enum DashboardQueries {
     /// Returns total seconds spent in `day` per categoryId, clipped to the day's bounds
     /// and to `now` (so an open session doesn't claim time until midnight).
@@ -32,6 +39,51 @@ enum DashboardQueries {
     static func topApps(_ db: Database, day: Date, limit: Int, now: Date = Date()) throws -> [AppUsage] {
         let acts = try overlappingActivities(db, day: day, now: now)
         return aggregate(activities: acts, day: day, now: now)
+            .sorted { $0.seconds > $1.seconds }
+            .prefix(limit)
+            .map { $0 }
+    }
+
+    /// Top website domains by clipped seconds within the day. Domain entries
+    /// inherit their `categoryId` from the parent activity (first seen wins).
+    static func topDomains(_ db: Database, day: Date, limit: Int, now: Date = Date()) throws -> [DomainUsage] {
+        let (start, end) = day.dayRange
+        let visits = try WebsiteVisit
+            .filter(WebsiteVisit.Columns.startTime < end)
+            .filter(WebsiteVisit.Columns.endTime == nil || WebsiteVisit.Columns.endTime > start)
+            .fetchAll(db)
+
+        guard !visits.isEmpty else { return [] }
+
+        let activityIds = Set(visits.map { $0.activityId })
+        let activities = try Activity
+            .filter(activityIds.contains(Activity.Columns.id))
+            .fetchAll(db)
+        var categoryByActivity: [Int64: Int64?] = [:]
+        for a in activities {
+            if let id = a.id { categoryByActivity[id] = a.categoryId }
+        }
+
+        struct Acc { var seconds: TimeInterval; var categoryId: Int64? }
+        var byDomain: [String: Acc] = [:]
+        for visit in visits {
+            let clipStart = max(visit.startTime, start)
+            let effectiveEnd = visit.endTime ?? now
+            let clipEnd = min(effectiveEnd, end, now)
+            let seconds = max(0, clipEnd.timeIntervalSince(clipStart))
+            guard seconds > 0 else { continue }
+            let category = categoryByActivity[visit.activityId] ?? nil
+            if var existing = byDomain[visit.domain] {
+                existing.seconds += seconds
+                if existing.categoryId == nil { existing.categoryId = category }
+                byDomain[visit.domain] = existing
+            } else {
+                byDomain[visit.domain] = Acc(seconds: seconds, categoryId: category)
+            }
+        }
+
+        return byDomain
+            .map { DomainUsage(domain: $0.key, seconds: $0.value.seconds, categoryId: $0.value.categoryId) }
             .sorted { $0.seconds > $1.seconds }
             .prefix(limit)
             .map { $0 }
