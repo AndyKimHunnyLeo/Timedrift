@@ -125,7 +125,7 @@ struct PermissionsView: View {
                 Image(systemName: permissions.automation == .granted
                       ? "checkmark.seal.fill"
                       : "safari")
-                    .foregroundStyle(permissions.automation == .granted ? .green : .tint)
+                    .foregroundStyle(permissions.automation == .granted ? Color.green : Color.accentColor)
                 Text("Browser automation (optional)")
                     .font(.headline)
                 Spacer()
