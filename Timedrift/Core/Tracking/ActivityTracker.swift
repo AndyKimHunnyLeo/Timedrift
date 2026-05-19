@@ -44,6 +44,7 @@ final class ActivityTracker: ObservableObject {
     private let recorder: SessionRecorder
     private let browserMonitor: BrowserMonitoring
     private let visitRecorder: VisitRecorder
+    private let retentionPruner: RetentionPruner
 
     private var pollTimer: Timer?
     private var permissionTimer: Timer?
@@ -69,6 +70,7 @@ final class ActivityTracker: ObservableObject {
         self.permissions = permissions
         self.browserMonitor = browserMonitor
         self.visitRecorder = visitRecorder
+        self.retentionPruner = RetentionPruner(dbPool: dbPool)
         let engine = RuleEngine(dbPool: dbPool)
         self.recorder = SessionRecorder(
             dbPool: dbPool,
@@ -92,6 +94,8 @@ final class ActivityTracker: ObservableObject {
             status = .error("Cleanup failed: \(error.localizedDescription)")
             return
         }
+
+        try? retentionPruner.runIfDue()
 
         subscribeToWorkspaceNotifications()
         schedulePolling()

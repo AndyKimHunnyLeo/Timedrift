@@ -277,6 +277,21 @@ struct SettingsView: View {
                 Text("Unable to locate database file.")
                     .foregroundStyle(.secondary)
             }
+
+            VStack(alignment: .leading, spacing: DS.Spacing.xs) {
+                Text("Retention")
+                    .font(.callout.weight(.semibold))
+                Text("Activity older than \(RetentionPruner.retentionDays) days is removed automatically on app launch.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(DS.Spacing.md)
+            .background(
+                RoundedRectangle(cornerRadius: DS.Radius.md)
+                    .fill(DS.Surface.muted)
+            )
+
             Spacer()
         }
         .padding(20)
