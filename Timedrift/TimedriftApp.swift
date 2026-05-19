@@ -18,6 +18,11 @@ struct TimedriftApp: App {
         }
         .defaultSize(width: 900, height: 600)
 
+        Window("History", id: "history") {
+            HistoryView()
+        }
+        .defaultSize(width: 900, height: 640)
+
         WindowGroup("Permissions", id: "permissions") {
             PermissionsView(permissions: tracker.permissions)
         }

@@ -115,6 +115,12 @@ struct MenuBarView: View {
             }
             .keyboardShortcut("d", modifiers: .command)
 
+            actionButton(icon: "clock.arrow.circlepath", title: "Open History") {
+                openWindow(id: "history")
+                WindowActivation.raise(windowID: "history")
+            }
+            .keyboardShortcut("h", modifiers: .command)
+
             if #available(macOS 14.0, *) {
                 SettingsLink {
                     actionLabel(icon: "gearshape", title: "Settings…")
