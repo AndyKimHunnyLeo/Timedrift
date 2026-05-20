@@ -10,6 +10,9 @@ final class DashboardViewModel: ObservableObject {
     @Published var topSites: [DomainUsage] = []
     @Published var unclassified: [AppUsage] = []
     @Published var categories: [Category] = []
+    @Published var selectedCategoryId: Int64?
+    @Published var breakdownApps: [AppUsage] = []
+    @Published var breakdownDomains: [DomainUsage] = []
 
     private let dbPool: DatabasePool
     private var observationCancellable: AnyCancellable?
@@ -21,8 +24,38 @@ final class DashboardViewModel: ObservableObject {
     }
 
     func setDate(_ newDate: Date) {
+        selectedCategoryId = nil
+        breakdownApps = []
+        breakdownDomains = []
         date = newDate
         subscribe()
+    }
+
+    func toggleCategorySelection(_ categoryId: Int64) {
+        if selectedCategoryId == categoryId {
+            selectedCategoryId = nil
+            breakdownApps = []
+            breakdownDomains = []
+        } else {
+            selectedCategoryId = categoryId
+            loadBreakdown(categoryId: categoryId)
+        }
+    }
+
+    private func loadBreakdown(categoryId: Int64) {
+        let day = date
+        Task { @MainActor in
+            let now = Date()
+            let result = try? await dbPool.read { db -> ([AppUsage], [DomainUsage]) in
+                let apps = try DashboardQueries.appsForCategory(db, day: day, categoryId: categoryId, now: now)
+                let domains = try DashboardQueries.domainsForCategory(db, day: day, categoryId: categoryId, now: now)
+                return (apps, domains)
+            }
+            if let result {
+                self.breakdownApps = result.0
+                self.breakdownDomains = result.1
+            }
+        }
     }
 
     func goToPreviousDay() {
@@ -70,6 +103,9 @@ final class DashboardViewModel: ObservableObject {
                       self?.topSites = sites
                       self?.unclassified = unclassified
                       self?.categories = categories
+                      if let cid = self?.selectedCategoryId {
+                          self?.loadBreakdown(categoryId: cid)
+                      }
                   })
 
         startTickerIfToday()
@@ -103,6 +139,9 @@ final class DashboardViewModel: ObservableObject {
             self.topApps = result.1
             self.topSites = result.2
             self.unclassified = result.3
+            if let cid = selectedCategoryId {
+                loadBreakdown(categoryId: cid)
+            }
         } catch {
             print("[Dashboard] ticker refresh failed: \(error)")
         }

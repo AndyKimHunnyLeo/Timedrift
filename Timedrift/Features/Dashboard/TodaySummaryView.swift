@@ -3,6 +3,8 @@ import SwiftUI
 struct TodaySummaryView: View {
     let summary: DaySummary
     let categories: [Category]
+    var selectedCategoryId: Int64? = nil
+    var onSelect: ((Int64) -> Void)? = nil
 
     private var totalSeconds: TimeInterval {
         categories.reduce(0) { acc, cat in
@@ -28,21 +30,18 @@ struct TodaySummaryView: View {
         } else {
             HStack(spacing: DS.Spacing.lg) {
                 ForEach(categories) { category in
-                    summaryCard(
+                    SummaryCard(
                         category: category,
-                        seconds: summary.byCategory[category.id ?? -1] ?? 0
+                        seconds: summary.byCategory[category.id ?? -1] ?? 0,
+                        total: totalSeconds,
+                        isSelected: selectedCategoryId == category.id,
+                        onTap: {
+                            if let id = category.id { onSelect?(id) }
+                        }
                     )
                 }
             }
         }
-    }
-
-    private func summaryCard(category: Category, seconds: TimeInterval) -> some View {
-        SummaryCard(
-            category: category,
-            seconds: seconds,
-            total: totalSeconds
-        )
     }
 }
 
@@ -50,6 +49,8 @@ private struct SummaryCard: View {
     let category: Category
     let seconds: TimeInterval
     let total: TimeInterval
+    var isSelected: Bool = false
+    var onTap: (() -> Void)? = nil
 
     @State private var isHovering: Bool = false
 
@@ -63,48 +64,56 @@ private struct SummaryCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: DS.Spacing.md) {
-            HStack(spacing: DS.Spacing.sm) {
-                Circle()
-                    .fill(color)
-                    .frame(width: 8, height: 8)
-                Text(category.displayName.uppercased())
-                    .font(.cardLabel)
-                    .tracking(0.8)
-                    .foregroundStyle(color)
+        Button(action: { onTap?() }) {
+            VStack(alignment: .leading, spacing: DS.Spacing.md) {
+                HStack(spacing: DS.Spacing.sm) {
+                    Circle()
+                        .fill(color)
+                        .frame(width: 8, height: 8)
+                    Text(category.displayName.uppercased())
+                        .font(.cardLabel)
+                        .tracking(0.8)
+                        .foregroundStyle(color)
+                    Spacer()
+                    Image(systemName: isSelected ? "chevron.up" : "chevron.down")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(color.opacity(0.6))
+                }
+
+                Text(formatDuration(seconds))
+                    .font(.cardValue)
+                    .foregroundStyle(.primary)
+
+                Text(percentText)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
-
-            Text(formatDuration(seconds))
-                .font(.cardValue)
-                .foregroundStyle(.primary)
-
-            Text(percentText)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(20)
-        .background(
-            RoundedRectangle(cornerRadius: DS.Radius.lg)
-                .fill(
-                    LinearGradient(
-                        colors: [
-                            color.opacity(0.12),
-                            color.opacity(0.04)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(20)
+            .background(
+                RoundedRectangle(cornerRadius: DS.Radius.lg)
+                    .fill(
+                        LinearGradient(
+                            colors: [
+                                color.opacity(isSelected ? 0.20 : 0.12),
+                                color.opacity(0.04)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
                     )
-                )
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: DS.Radius.lg)
-                .strokeBorder(color.opacity(0.25), lineWidth: 1)
-        )
-        .scaleEffect(isHovering ? 1.01 : 1.0)
-        .shadow(color: color.opacity(isHovering ? 0.18 : 0.0),
-                radius: isHovering ? 10 : 0,
-                x: 0, y: 4)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: DS.Radius.lg)
+                    .strokeBorder(color.opacity(isSelected ? 0.6 : 0.25),
+                                  lineWidth: isSelected ? 2 : 1)
+            )
+            .scaleEffect(isHovering ? 1.01 : 1.0)
+            .shadow(color: color.opacity(isHovering ? 0.18 : 0.0),
+                    radius: isHovering ? 10 : 0,
+                    x: 0, y: 4)
+        }
+        .buttonStyle(.plain)
         .onHover { hovering in
             withAnimation(.easeInOut(duration: 0.15)) {
                 isHovering = hovering

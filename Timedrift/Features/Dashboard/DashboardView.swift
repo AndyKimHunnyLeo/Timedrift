@@ -9,7 +9,19 @@ struct DashboardView: View {
                 pageHeader
                 dateNav
                 TodaySummaryView(summary: viewModel.summary,
-                                 categories: viewModel.categories)
+                                 categories: viewModel.categories,
+                                 selectedCategoryId: viewModel.selectedCategoryId,
+                                 onSelect: { viewModel.toggleCategorySelection($0) })
+
+                if let selectedId = viewModel.selectedCategoryId,
+                   let selectedCategory = viewModel.category(for: selectedId) {
+                    CategoryBreakdownView(
+                        category: selectedCategory,
+                        apps: viewModel.breakdownApps,
+                        domains: viewModel.breakdownDomains,
+                        totalSeconds: viewModel.summary.byCategory[selectedId] ?? 0
+                    )
+                }
                 AppRankingView(apps: viewModel.topApps,
                                categories: viewModel.categories)
                 if !viewModel.topSites.isEmpty {
