@@ -174,6 +174,51 @@ enum ReportQueries {
         return grid
     }
 
+    static func deepWorkSessions(_ db: Database,
+                                 weekStart: Date,
+                                 workCategoryId: Int64,
+                                 minSeconds: Int = 1800) throws -> [DeepWorkSession] {
+        let cal = Calendar.current
+        let weekEnd = cal.date(byAdding: .day, value: 7, to: weekStart)!
+        let acts = try Activity
+            .filter(Activity.Columns.isIdle == false)
+            .filter(Activity.Columns.startTime < weekEnd)
+            .filter(Activity.Columns.endTime == nil || Activity.Columns.endTime > weekStart)
+            .order(Activity.Columns.startTime)
+            .fetchAll(db)
+
+        var sessions: [DeepWorkSession] = []
+        var run: (bundleId: String, appName: String, start: Date, end: Date)?
+
+        for a in acts {
+            let clipStart = max(a.startTime, weekStart)
+            let clipEnd = min(a.endTime ?? weekEnd, weekEnd)
+            guard clipEnd > clipStart else { continue }
+
+            let isWork = a.categoryId == workCategoryId && !a.isIdle
+
+            if isWork, var current = run, current.bundleId == a.bundleId, clipStart <= current.end {
+                current.end = max(current.end, clipEnd)
+                run = current
+            } else {
+                if let current = run, current.end.timeIntervalSince(current.start) > Double(minSeconds) {
+                    sessions.append(DeepWorkSession(startTime: current.start,
+                                                    endTime: current.end,
+                                                    bundleId: current.bundleId,
+                                                    appName: current.appName))
+                }
+                run = isWork ? (a.bundleId, a.appName, clipStart, clipEnd) : nil
+            }
+        }
+        if let current = run, current.end.timeIntervalSince(current.start) > Double(minSeconds) {
+            sessions.append(DeepWorkSession(startTime: current.start,
+                                            endTime: current.end,
+                                            bundleId: current.bundleId,
+                                            appName: current.appName))
+        }
+        return sessions
+    }
+
     // MARK: - Private helpers
 
     private struct Aggregate {
