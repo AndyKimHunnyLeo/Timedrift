@@ -100,6 +100,26 @@ enum ReportQueries {
                               neutralSeconds: Int(neutral))
     }
 
+    static func topApps(_ db: Database, weekStart: Date, limit: Int) throws -> [RankedItem] {
+        let cal = Calendar.current
+        let weekEnd = cal.date(byAdding: .day, value: 7, to: weekStart)!
+        let prevStart = cal.date(byAdding: .day, value: -7, to: weekStart)!
+
+        let this = try appAggregates(db, from: weekStart, to: weekEnd)
+        let prev = try appAggregates(db, from: prevStart, to: weekStart)
+        return rankedItems(current: this, previous: prev, limit: limit)
+    }
+
+    static func topSites(_ db: Database, weekStart: Date, limit: Int) throws -> [RankedItem] {
+        let cal = Calendar.current
+        let weekEnd = cal.date(byAdding: .day, value: 7, to: weekStart)!
+        let prevStart = cal.date(byAdding: .day, value: -7, to: weekStart)!
+
+        let this = try domainAggregates(db, from: weekStart, to: weekEnd)
+        let prev = try domainAggregates(db, from: prevStart, to: weekStart)
+        return rankedItems(current: this, previous: prev, limit: limit)
+    }
+
     static func heatmap(_ db: Database, weekStart: Date) throws -> [[HeatmapCell]] {
         let cal = Calendar.current
         let weekEnd = cal.date(byAdding: .day, value: 7, to: weekStart)!
@@ -152,5 +172,83 @@ enum ReportQueries {
             grid.append(row)
         }
         return grid
+    }
+
+    // MARK: - Private helpers
+
+    private struct Aggregate {
+        let identifier: String
+        let displayName: String
+        let categoryId: Int64?
+        let seconds: Double
+    }
+
+    private static func appAggregates(_ db: Database, from start: Date, to end: Date) throws -> [Aggregate] {
+        let acts = try Activity
+            .filter(Activity.Columns.isIdle == false)
+            .filter(Activity.Columns.startTime < end)
+            .filter(Activity.Columns.endTime == nil || Activity.Columns.endTime > start)
+            .fetchAll(db)
+        struct Acc { var name: String; var seconds: Double; var cat: Int64? }
+        var by: [String: Acc] = [:]
+        for a in acts {
+            let s = max(0, min(a.endTime ?? end, end).timeIntervalSince(max(a.startTime, start)))
+            guard s > 0 else { continue }
+            if var x = by[a.bundleId] {
+                x.seconds += s
+                if x.cat == nil { x.cat = a.categoryId }
+                by[a.bundleId] = x
+            } else {
+                by[a.bundleId] = Acc(name: a.appName, seconds: s, cat: a.categoryId)
+            }
+        }
+        return by.map { Aggregate(identifier: $0.key, displayName: $0.value.name,
+                                  categoryId: $0.value.cat, seconds: $0.value.seconds) }
+    }
+
+    private static func domainAggregates(_ db: Database, from start: Date, to end: Date) throws -> [Aggregate] {
+        let visits = try WebsiteVisit
+            .filter(WebsiteVisit.Columns.startTime < end)
+            .filter(WebsiteVisit.Columns.endTime == nil || WebsiteVisit.Columns.endTime > start)
+            .fetchAll(db)
+        var by: [String: Double] = [:]
+        for v in visits {
+            let s = max(0, min(v.endTime ?? end, end).timeIntervalSince(max(v.startTime, start)))
+            guard s > 0 else { continue }
+            by[v.domain, default: 0] += s
+        }
+        return by.map { Aggregate(identifier: $0.key, displayName: $0.key,
+                                  categoryId: nil, seconds: $0.value) }
+    }
+
+    private static func rankedItems(current: [Aggregate],
+                                    previous: [Aggregate],
+                                    limit: Int) -> [RankedItem] {
+        let sortedNow = current.sorted {
+            if $0.seconds != $1.seconds { return $0.seconds > $1.seconds }
+            return $0.identifier < $1.identifier
+        }
+        let sortedPrev = previous.sorted {
+            if $0.seconds != $1.seconds { return $0.seconds > $1.seconds }
+            return $0.identifier < $1.identifier
+        }
+        let prevRank: [String: Int] = Dictionary(uniqueKeysWithValues:
+            sortedPrev.enumerated().map { ($1.identifier, $0) })
+
+        return sortedNow.prefix(limit).enumerated().map { idx, agg in
+            let change: RankChange
+            if let p = prevRank[agg.identifier] {
+                if p == idx { change = .same }
+                else if p > idx { change = .up(p - idx) }
+                else { change = .down(idx - p) }
+            } else {
+                change = .new
+            }
+            return RankedItem(identifier: agg.identifier,
+                              displayName: agg.displayName,
+                              categoryId: agg.categoryId,
+                              totalSeconds: Int(agg.seconds),
+                              rankChange: change)
+        }
     }
 }
