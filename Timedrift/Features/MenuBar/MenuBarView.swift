@@ -1,9 +1,11 @@
 import SwiftUI
 import AppKit
+import Combine
 
 struct MenuBarView: View {
     @ObservedObject var tracker: ActivityTracker
     @StateObject private var viewModel = MenuBarViewModel()
+    @StateObject private var reportsObserver = MenuBarReportsObserver()
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
@@ -121,6 +123,20 @@ struct MenuBarView: View {
             }
             .keyboardShortcut("h", modifiers: .command)
 
+            HStack(spacing: 0) {
+                actionButton(icon: "doc.text", title: "Open Reports") {
+                    openWindow(id: "reports")
+                    WindowActivation.raise(windowID: "reports")
+                }
+                .keyboardShortcut("r", modifiers: .command)
+                if reportsObserver.unreadCount > 0 {
+                    Circle()
+                        .fill(Color.accentColor)
+                        .frame(width: 6, height: 6)
+                        .padding(.trailing, 12)
+                }
+            }
+
             if #available(macOS 14.0, *) {
                 SettingsLink {
                     actionLabel(icon: "gearshape", title: "Settings…")
@@ -168,5 +184,18 @@ struct MenuBarView: View {
         .contentShape(Rectangle())
         .padding(.horizontal, 6)
         .padding(.vertical, 5)
+    }
+}
+
+@MainActor
+final class MenuBarReportsObserver: ObservableObject {
+    @Published var unreadCount = 0
+    private var cancellable: AnyCancellable?
+
+    init() {
+        let store = ReportStore(dbPool: DatabaseManager.shared.dbPool)
+        cancellable = store.observeUnreadCount()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] in self?.unreadCount = $0 }
     }
 }

@@ -25,6 +25,12 @@ struct TimedriftApp: App {
         }
         .defaultSize(width: 900, height: 640)
 
+        Window("Reports", id: "reports") {
+            ReportArchiveView(vm: ReportArchiveViewModel(
+                store: ReportStore(dbPool: DatabaseManager.shared.dbPool)))
+        }
+        .defaultSize(width: 900, height: 640)
+
         WindowGroup("Permissions", id: "permissions") {
             PermissionsView(permissions: tracker.permissions)
         }
