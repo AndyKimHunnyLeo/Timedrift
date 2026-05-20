@@ -1,0 +1,791 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>Timedrift — Weekly Report + Heatmap Design Spec</title>
+<style>
+  :root {
+    --bg: #fafaf7;
+    --surface: #ffffff;
+    --border: #e7e5df;
+    --text: #1f1d18;
+    --muted: #6b6862;
+    --accent: #3b6939;
+    --accent-soft: #e7efe6;
+    --code-bg: #f4f2ec;
+    --code-text: #2a2823;
+    --shadow: 0 1px 2px rgba(0,0,0,.04), 0 4px 12px rgba(0,0,0,.04);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14130f;
+      --surface: #1c1b16;
+      --border: #2e2c25;
+      --text: #ece9e0;
+      --muted: #9d998f;
+      --accent: #9bc596;
+      --accent-soft: #243023;
+      --code-bg: #211f19;
+      --code-text: #d4d1c6;
+      --shadow: 0 1px 2px rgba(0,0,0,.3), 0 4px 16px rgba(0,0,0,.3);
+    }
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, "SF Pro Text", "Pretendard", "Apple SD Gothic Neo",
+                 system-ui, sans-serif;
+    font-size: 15.5px;
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .container {
+    max-width: 880px;
+    margin: 0 auto;
+    padding: 56px 32px 96px;
+  }
+
+  header {
+    margin-bottom: 48px;
+    padding-bottom: 24px;
+    border-bottom: 1px solid var(--border);
+  }
+  header .eyebrow {
+    color: var(--accent);
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+  header h1 {
+    margin: 0 0 16px;
+    font-size: 34px;
+    line-height: 1.2;
+    letter-spacing: -.01em;
+    font-weight: 700;
+  }
+  .meta {
+    display: flex;
+    gap: 24px;
+    flex-wrap: wrap;
+    font-size: 13.5px;
+    color: var(--muted);
+  }
+  .meta span strong {
+    color: var(--text);
+    margin-right: 6px;
+    font-weight: 600;
+  }
+
+  nav.toc {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin-bottom: 48px;
+    box-shadow: var(--shadow);
+  }
+  nav.toc h2 {
+    margin: 0 0 12px;
+    font-size: 13px;
+    color: var(--muted);
+    font-weight: 600;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+  }
+  nav.toc ol {
+    margin: 0;
+    padding-left: 22px;
+    columns: 2;
+    column-gap: 28px;
+  }
+  nav.toc li {
+    padding: 3px 0;
+    break-inside: avoid;
+  }
+  nav.toc a {
+    color: var(--text);
+    text-decoration: none;
+    font-size: 14px;
+  }
+  nav.toc a:hover { color: var(--accent); }
+
+  section { margin-bottom: 44px; scroll-margin-top: 16px; }
+  h2 {
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: -.005em;
+    margin: 0 0 16px;
+    padding-top: 8px;
+    scroll-margin-top: 24px;
+  }
+  h2 .num {
+    color: var(--accent);
+    font-weight: 600;
+    margin-right: 10px;
+    font-variant-numeric: tabular-nums;
+  }
+  h3 {
+    font-size: 16px;
+    font-weight: 700;
+    margin: 28px 0 10px;
+    color: var(--text);
+  }
+  p { margin: 0 0 12px; }
+  strong { font-weight: 600; }
+
+  ul, ol { margin: 0 0 14px; padding-left: 22px; }
+  li { margin: 4px 0; }
+  li::marker { color: var(--muted); }
+
+  .table-wrap {
+    overflow-x: auto;
+    margin: 12px 0 16px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface);
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+  }
+  th, td {
+    text-align: left;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+  }
+  th {
+    background: var(--accent-soft);
+    font-weight: 600;
+    color: var(--text);
+    font-size: 13px;
+    letter-spacing: .02em;
+  }
+  tr:last-child td { border-bottom: 0; }
+  td code { white-space: nowrap; }
+
+  code {
+    font-family: "SF Mono", ui-monospace, "JetBrains Mono", Menlo, monospace;
+    font-size: .9em;
+    background: var(--code-bg);
+    color: var(--code-text);
+    padding: 1.5px 6px;
+    border-radius: 4px;
+  }
+  pre {
+    background: var(--code-bg);
+    color: var(--code-text);
+    padding: 16px 20px;
+    border-radius: 10px;
+    overflow-x: auto;
+    font-size: 13px;
+    line-height: 1.55;
+    margin: 12px 0 16px;
+    border: 1px solid var(--border);
+  }
+  pre code {
+    background: transparent;
+    padding: 0;
+    font-size: inherit;
+  }
+
+  .callout {
+    background: var(--accent-soft);
+    border-left: 3px solid var(--accent);
+    padding: 14px 18px;
+    border-radius: 6px;
+    margin: 12px 0 16px;
+    font-size: 14.5px;
+  }
+  .callout strong { color: var(--accent); }
+
+  .ascii {
+    font-family: "SF Mono", ui-monospace, Menlo, monospace;
+    background: var(--code-bg);
+    color: var(--code-text);
+    padding: 18px 22px;
+    border-radius: 10px;
+    font-size: 12.5px;
+    line-height: 1.5;
+    margin: 12px 0 16px;
+    overflow-x: auto;
+    white-space: pre;
+    border: 1px solid var(--border);
+  }
+
+  .pill {
+    display: inline-block;
+    padding: 2px 9px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: .03em;
+    background: var(--accent-soft);
+    color: var(--accent);
+    margin-left: 8px;
+    vertical-align: middle;
+  }
+  .pill.gray { background: var(--code-bg); color: var(--muted); }
+
+  .dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+    margin-left: 6px;
+    vertical-align: middle;
+  }
+
+  footer {
+    margin-top: 64px;
+    padding-top: 24px;
+    border-top: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 13px;
+    text-align: center;
+  }
+</style>
+</head>
+<body>
+<div class="container">
+
+<header>
+  <div class="eyebrow">Timedrift · Design Spec</div>
+  <h1>Weekly Report + Heatmap</h1>
+  <div class="meta">
+    <span><strong>Date</strong>2026-05-20</span>
+    <span><strong>Status</strong>Draft — pending user review</span>
+    <span><strong>Author</strong>andy.kim@supahuman.ai</span>
+  </div>
+</header>
+
+<nav class="toc">
+  <h2>Table of Contents</h2>
+  <ol>
+    <li><a href="#s1">Purpose</a></li>
+    <li><a href="#s2">Goals</a></li>
+    <li><a href="#s3">Non-Goals</a></li>
+    <li><a href="#s4">Decision Log</a></li>
+    <li><a href="#s5">Architecture</a></li>
+    <li><a href="#s6">Data Layer</a></li>
+    <li><a href="#s7">UI</a></li>
+    <li><a href="#s8">Testing Strategy</a></li>
+    <li><a href="#s9">Configuration &amp; Build</a></li>
+    <li><a href="#s10">Open Risks</a></li>
+    <li><a href="#s11">Implementation Order</a></li>
+  </ol>
+</nav>
+
+<section id="s1">
+  <h2><span class="num">1</span>Purpose</h2>
+  <p>Timedrift에 <strong>회고 중심(reflective)</strong>의 주간 리포트를 추가합니다. 철학은 <strong>"코치가 아닌 거울(mirror, not coach)"</strong> — 앱이 행동을 처방하거나 목표를 설정하거나 생산성 알림을 보내지 않습니다. 대신 지난 주를 정돈된 형태로 보여줘 사용자가 조용히 자신의 패턴을 돌아볼 수 있게 합니다.</p>
+  <p>이 방향의 첫 기능은 <strong>Weekly Report</strong>입니다. 자동 생성되고, 무기한 보관되며, 가장 가벼운 ambient 시그널로만 사용자에게 알려져, 원할 때 열어볼 수 있게 합니다.</p>
+  <p>재사용 가능한 <strong>7×24 Heatmap</strong> 컴포넌트가 Report와 함께 도입됩니다. Report 카드로 쓰이면서 추후 독립 탐색 뷰로도 활용 가능합니다.</p>
+</section>
+
+<section id="s2">
+  <h2><span class="num">2</span>Goals</h2>
+  <ul>
+    <li>자동 생성되는 주간 리포트 — <strong>영구 저장</strong>되어 매 열람 때 재계산하지 않음</li>
+    <li>지난 리포트들이 시간이 지나면서 쌓임 — 사용자가 자신의 히스토리를 스크롤백 가능 (archive)</li>
+    <li>재사용 가능한 7×24 시간대 히트맵 (report + 향후 standalone view)</li>
+    <li><strong>Ambient unread 시그널</strong> — 사용자가 당기는 것. 앱은 푸시하지 않음</li>
+    <li>처방적 기능 없음 (no goals, alerts, focus modes)</li>
+    <li>알림 기본 OFF — 사용자가 Settings에서 opt-in</li>
+  </ul>
+</section>
+
+<section id="s3">
+  <h2><span class="num">3</span>Non-Goals</h2>
+  <ul>
+    <li>월간 / 연간 리포트 <span class="pill gray">deferred</span></li>
+    <li>개인 annotation / journal — Time Capsule 컨셉으로 이관</li>
+    <li>Sankey / flow 시각화</li>
+    <li>서버 측 리포트 생성, 이메일 전달</li>
+    <li>V1에서 임계값 사용자 편집 — 합리적 기본값으로 출시</li>
+  </ul>
+</section>
+
+<section id="s4">
+  <h2><span class="num">4</span>Decision Log</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Topic</th><th>Decision</th><th>Why</th></tr></thead>
+    <tbody>
+      <tr><td>Week boundary</td><td><code>Calendar.current.firstWeekday</code> (시스템 설정)</td><td>로케일 존중: 한국 macOS = 월, 미국 = 일</td></tr>
+      <tr><td>Time zone</td><td><code>Calendar.current.timeZone</code></td><td>기존 <code>Date+DayRange</code>와 동일 방식</td></tr>
+      <tr><td>Report "ready" 트리거</td><td>새 주 첫 날 <strong>05:00 로컬</strong></td><td>자정 넘긴 야간 작업이 올바른 주에 귀속</td></tr>
+      <tr><td>Heatmap 인코딩</td><td>Dominant category <strong>hue</strong> + activity-share <strong>opacity</strong></td><td>정보 밀도</td></tr>
+      <tr><td>Deep-work 임계값</td><td><strong>≥ 30분</strong> 연속 <code>work</code></td><td>표준 deep-work 정의</td></tr>
+      <tr><td>Fragmentation 임계값</td><td>세션 <strong>&lt; 5분</strong></td><td>주의 전환을 단일 비율로 포착</td></tr>
+      <tr><td>Top-N</td><td>Top 5 apps + Top 5 sites</td><td>카드를 스캔 가능한 크기로</td></tr>
+      <tr><td>Rank-change 배지</td><td><code>▲N</code> <code>▼N</code> <code>NEW</code> <code>OUT</code></td><td>가벼운 회고 신호</td></tr>
+      <tr><td>Newcomers / Departed</td><td>앱 + 도메인 통합 1개 카드</td><td>카드 분산 방지</td></tr>
+      <tr><td>알림</td><td>기본 <strong>OFF</strong>, Settings 토글</td><td>"거울" 철학 — 사용자가 당기는 것</td></tr>
+      <tr><td>데이터 부족</td><td>명시적 메시지 "≥ 3일 추적 필요"</td><td>빈 차트보다 명료</td></tr>
+      <tr><td><strong>저장 방식</strong></td><td><strong><code>reports</code> 테이블에 JSON payload + read 상태 영구 저장</strong></td><td>리포트는 장기 회고 자산. raw activity retention보다 오래 살아남음. 작은 풋프린트 (≈ 52 rows/year)</td></tr>
+      <tr><td><strong>생성 트리거</strong></td><td>새 주 첫 날 <strong>05:00 로컬</strong>, in-app <code>ReportScheduler</code> timer. 앱 실행 시 missed weeks <strong>backfill</strong></td><td>Idempotent (<code>weekStart</code> UNIQUE). Backfill이 laptop-closed 주말 커버</td></tr>
+      <tr><td><strong>Unread 시그널</strong></td><td><strong>Ambient dot</strong>: 메뉴바 아이콘 + 사이드바 entry. popover 줄 없음, 배너 없음</td><td>가장 가벼운 cue — "거울" 철학</td></tr>
+      <tr><td>Read 추적</td><td><code>readAt</code> 컬럼. 사용자가 그 주의 report 뷰를 열면 set</td><td>One-shot — 열면 dot 사라짐</td></tr>
+      <tr><td><strong>Report retention</strong></td><td><strong>무제한</strong> (auto-prune 안 함)</td><td><code>RetentionPruner</code>는 <code>activities</code>만. Report는 장기 메모리, raw activity는 단기</td></tr>
+      <tr><td>네이밍</td><td>사용자 노출 라벨 "Report" / "리포트". 코드 식별자 <code>Report*</code></td><td>"Digest"보다 직관적. UI/코드 일관</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="s5">
+  <h2><span class="num">5</span>Architecture</h2>
+
+  <h3>5.1 폴더 구성 (추가분)</h3>
+<pre><code>Timedrift/
+├── Core/
+│   ├── Database/
+│   │   └── Migrations.swift            # EXTENDED — v2 adds `reports` table
+│   ├── Reports/                        # NEW — generation + persistence
+│   │   ├── ReportGenerator.swift       # builds WeeklyReport from activities
+│   │   ├── ReportScheduler.swift       # 5am trigger + backfill on launch
+│   │   └── ReportStore.swift           # load/save/markRead/unreadCount
+│   ├── Models/
+│   │   └── ReportRecord.swift          # NEW — row mapping + Codable payload
+│   ├── Queries/
+│   │   └── ReportQueries.swift         # NEW — pure aggregation primitives
+│   └── Support/
+│       └── Date+DayRange.swift         # EXTENDED — weekRange()
+├── Features/
+│   └── Report/                         # NEW — UI
+│       ├── WeeklyReportView.swift
+│       ├── WeeklyReportViewModel.swift
+│       ├── ReportArchiveView.swift     # past-weeks list with read/unread state
+│       ├── HeatmapView.swift           # Reusable component
+│       └── Cards/
+│           ├── WeekSummaryCard.swift
+│           ├── HeatmapCard.swift
+│           ├── TopRankCard.swift
+│           ├── DeepWorkCard.swift
+│           ├── FragmentationCard.swift
+│           └── ChangesCard.swift</code></pre>
+
+  <h3>5.2 Generation vs Query 분리</h3>
+  <ul>
+    <li><code>ReportQueries</code> — 순수 함수, persistence 없음. 입력 <code>(db, dateRange)</code>, 출력 sub-model. TDD 친화적</li>
+    <li><code>ReportGenerator</code> — <code>ReportQueries</code> 호출들을 조합해 완성된 <code>WeeklyReportPayload</code> 생성</li>
+    <li><code>ReportStore</code> — payload를 <code>reports</code> 테이블에 저장. <code>readAt</code> 업데이트와 unread-count observation 담당</li>
+    <li><code>ReportScheduler</code> — hourly timer + 앱 실행 시 backfill. <code>Generator</code> → <code>Store</code> 호출</li>
+  </ul>
+  <div class="callout">이 경계 덕분에 UI 코드는 <code>ReportStore</code> (안정적 인터페이스)를 구독하기만 하면 됨. 뷰가 나타날 때마다 비싼 집계를 재실행하지 않음.</div>
+
+  <h3>5.3 경계 규칙</h3>
+  <ul>
+    <li><code>ReportQueries</code>는 순수 GRDB — UI 의존 없음</li>
+    <li><code>WeeklyReportViewModel</code>는 <code>ReportStore</code>의 <code>ValueObservation</code> 구독. 데이터는 저장된 row에서, 실시간 집계 X</li>
+    <li><code>HeatmapView</code>는 presentation-only, <code>[[HeatmapCell]]</code>만 받음</li>
+    <li>카드들은 stateless</li>
+  </ul>
+
+  <h3>5.4 의존성 흐름</h3>
+<div class="ascii">Launch / Hourly Timer
+        │
+        ▼
+ReportScheduler ──▶ ReportGenerator ──▶ ReportQueries ──▶ GRDB (activities)
+        │                  │
+        ▼                  ▼
+   ReportStore ◀───── WeeklyReportPayload
+        ▲
+        │ ValueObservation
+        │
+WeeklyReportViewModel ──▶ WeeklyReportView ──▶ Cards / HeatmapView
+        ▲
+        │ unreadCount
+        │
+   MenuBarViewModel ──▶ menu-bar icon dot
+   DashboardSidebar  ──▶ sidebar entry dot</div>
+</section>
+
+<section id="s6">
+  <h2><span class="num">6</span>Data Layer</h2>
+
+  <h3>6.0 Schema — Migration v2</h3>
+<pre><code>CREATE TABLE reports (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  uuid         TEXT NOT NULL UNIQUE,
+  weekStart    REAL NOT NULL UNIQUE,        -- unix timestamp at 00:00 on firstWeekday
+  generatedAt  REAL NOT NULL,
+  readAt       REAL,                        -- NULL = unread
+  payload      TEXT NOT NULL,               -- JSON-encoded WeeklyReportPayload
+  createdAt    REAL NOT NULL
+);
+
+CREATE INDEX idx_reports_weekStart   ON reports(weekStart);
+CREATE INDEX idx_reports_readAt_null ON reports(readAt) WHERE readAt IS NULL;</code></pre>
+  <p><strong>Invariants:</strong></p>
+  <ul>
+    <li><code>weekStart</code>당 최대 1 row (UNIQUE)</li>
+    <li><code>payload</code>는 <code>JSONDecoder</code>로 <code>WeeklyReportPayload</code>로 디코드 (모든 sub-model <code>Codable</code>)</li>
+    <li><code>weekStart</code>는 REAL (seconds since epoch). 표시 시 <code>Calendar.current</code>로 변환</li>
+    <li><strong><code>RetentionPruner</code>가 건드리지 않음</strong> — <code>activities</code>만 365일 prune</li>
+  </ul>
+
+  <h3>6.1 <code>Date+DayRange</code> 확장</h3>
+<pre><code>extension Date {
+    /// [weekStart, weekStart + 7d) — Calendar.current 기반
+    var weekRange: (start: Date, end: Date) {
+        let cal = Calendar.current
+        let comps = cal.dateComponents([.yearForWeekOfYear, .weekOfYear], from: self)
+        let start = cal.date(from: comps)!   // 00:00 on firstWeekday
+        let end = cal.date(byAdding: .day, value: 7, to: start)!
+        return (start, end)
+    }
+
+    /// `self`가 속한 주의 report가 열람 가능한 시점인지
+    var isReportReady: Bool {
+        let cal = Calendar.current
+        let nextWeekStart = cal.date(byAdding: .day, value: 7, to: self.weekRange.start)!
+        let readyAt = cal.date(bySettingHour: 5, minute: 0, second: 0, of: nextWeekStart)!
+        return Date.now >= readyAt
+    }
+}</code></pre>
+
+  <h3>6.2 출력 모델</h3>
+<pre><code>struct WeeklyReportPayload: Codable {
+    let totals: CategoryTotals
+    let previousTotals: CategoryTotals
+    let heatmap: [[HeatmapCell]]              // 7 × 24
+    let topApps: [RankedItem]                 // ≤ 5
+    let topSites: [RankedItem]                // ≤ 5
+    let deepWorkSessions: [DeepWorkSession]
+    let fragmentationRatio: Double            // 0.0 – 1.0
+    let newcomers: [ReportEntity]
+    let departed: [ReportEntity]
+    let dataDays: Int
+}
+
+/// Hydrated record returned by ReportStore.
+struct WeeklyReport {
+    let weekStart: Date
+    let generatedAt: Date
+    let readAt: Date?
+    let payload: WeeklyReportPayload
+    var isUnread: Bool { readAt == nil }
+}
+
+struct CategoryTotals: Codable { ... }
+struct HeatmapCell: Codable { ... }
+struct RankedItem: Codable { ... }
+enum RankChange: Codable { case new, out, up(Int), down(Int), same }
+struct DeepWorkSession: Codable { ... }
+enum ReportEntity: Codable {
+    case app(bundleId: String, appName: String)
+    case site(domain: String)
+}</code></pre>
+
+  <h3>6.3 쿼리 계약 (ReportQueries)</h3>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Function</th><th>Returns</th><th>Notes</th></tr></thead>
+    <tbody>
+      <tr><td><code>payload(_ db, for weekStart)</code></td><td><code>WeeklyReportPayload?</code></td><td>Orchestrator. <code>nil</code> if <code>dataDays &lt; 3</code></td></tr>
+      <tr><td><code>totals(_ db, from, to)</code></td><td><code>CategoryTotals</code></td><td><code>endTime − startTime</code> 합산</td></tr>
+      <tr><td><code>heatmap(_ db, weekStart)</code></td><td><code>[[HeatmapCell]]</code></td><td>168 셀, 시간 경계에서 클립</td></tr>
+      <tr><td><code>topApps(_ db, weekStart, limit: 5)</code></td><td><code>[RankedItem]</code></td><td>지난주 랭크와 비교</td></tr>
+      <tr><td><code>topSites(_ db, weekStart, limit: 5)</code></td><td><code>[RankedItem]</code></td><td><code>website_visits</code> 사용</td></tr>
+      <tr><td><code>deepWorkSessions(_ db, weekStart, minSeconds: 1800)</code></td><td><code>[DeepWorkSession]</code></td><td>동일 <code>bundleId</code>의 연속 <code>work</code> ≥ 임계값</td></tr>
+      <tr><td><code>fragmentationRatio(_ db, weekStart, sub: 300)</code></td><td><code>Double</code></td><td><code>Σ(&lt;5m) / Σ(all)</code></td></tr>
+      <tr><td><code>newcomersAndDeparted(_ db, weekStart)</code></td><td><code>(newcomers, departed)</code></td><td>지난주 대비 set diff</td></tr>
+      <tr><td><code>dataDays(_ db, weekStart)</code></td><td><code>Int</code></td><td>activity 있는 distinct local 일수</td></tr>
+      <tr><td><code>hourBreakdown(_ db, weekStart, dayIndex, hour)</code></td><td><code>[RankedItem]</code></td><td>히트맵 hover용 top-2. 라이브 쿼리 (저장 X)</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3>6.4 <code>ReportStore</code> 계약</h3>
+<pre><code>final class ReportStore {
+    func save(_ payload: WeeklyReportPayload, weekStart: Date) throws  // upsert
+    func load(weekStart: Date) -> WeeklyReport?
+    func recent(limit: Int) -> [WeeklyReport]                          // desc
+    func markRead(weekStart: Date) throws                              // readAt = .now
+    func unreadCount() -> Int
+
+    /// 메뉴바 아이콘 dot + 사이드바 dot 구동
+    func observeUnreadCount() -> ValueObservation&lt;ValueReducers.Fetch&lt;Int&gt;&gt;
+
+    /// ReportArchiveView 리스트 구동
+    func observeRecent(limit: Int) -> ValueObservation&lt;ValueReducers.Fetch&lt;[WeeklyReport]&gt;&gt;
+}</code></pre>
+  <p>UI는 폴링하지 않고 <code>ValueObservation</code>에 반응만.</p>
+
+  <h3>6.5 <code>ReportGenerator</code> + <code>ReportScheduler</code></h3>
+<pre><code>final class ReportGenerator {
+    /// - nil if `weekStart.isReportReady == false`
+    /// - nil if `dataDays(weekStart) &lt; 3`
+    /// - 그 외엔 ReportQueries 조합해 WeeklyReportPayload 반환
+    func generate(weekStart: Date, in db: Database) throws -> WeeklyReportPayload?
+}
+
+final class ReportScheduler {
+    init(store: ReportStore, generator: ReportGenerator, dbPool: DatabasePool)
+
+    /// 앱 실행 시: retention window 안의 missing-and-ready 주들 backfill
+    func backfillOnLaunch() async
+
+    /// 시간당 1회: 새 주가 ready 됐는지 체크하고 생성
+    func startHourlyCheck()
+}</code></pre>
+
+  <p><strong>Backfill 규칙:</strong></p>
+  <ul>
+    <li><code>Date().weekRange.start - 7d</code> (지난 주)부터 7-day 단위로 거슬러 올라감</li>
+    <li>중단 조건: 365일 retention floor 초과, OR <code>reports</code>에 이미 row 존재</li>
+    <li>각 candidate에 대해 <code>isReportReady</code>이고 row 없으면 생성</li>
+    <li>Generator가 <code>nil</code> 리턴 (<code>dataDays &lt; 3</code>) → 조용히 skip. 다음 실행 시 retention 안에 있으면 retry 가능</li>
+  </ul>
+
+  <p><strong>Hourly check:</strong></p>
+  <ul>
+    <li>저렴: <code>previousWeekStart</code>의 row 존재 여부와 <code>isReportReady</code>만 체크</li>
+    <li><code>TimedriftApp</code>이 tracker와 함께 <code>ReportScheduler</code> 부트</li>
+    <li>Sleep wake (<code>NSWorkspace.didWakeNotification</code>) 시에도 같은 체크 실행</li>
+  </ul>
+
+  <h3>6.6 Edge cases</h3>
+  <ul>
+    <li><strong>Activity가 시/일/주 경계 가로지름</strong> → 쿼리 범위 overlap으로 duration 클립</li>
+    <li><strong><code>endTime IS NULL</code></strong> (진행 중) → 현재 주에만 영향. 현재 주는 생성되지 않으므로 과거 주 쿼리에서는 제외</li>
+    <li><strong><code>dataDays &lt; 3</code></strong> → <code>Generator.generate</code>가 <code>nil</code> 리턴. row 안 만듦. UI는 그 주 열면 empty-state</li>
+    <li><strong>Idle activities (<code>isIdle = 1</code>)</strong> → totals/heatmap/deep-work/fragmentation/top-N 전부 제외</li>
+    <li><strong>사용자가 <code>firstWeekday</code> 중간에 변경</strong> → 기존 row는 원래 <code>weekStart</code> 유지. 새 생성은 새 경계 사용. 소급 rewrite 없음</li>
+  </ul>
+</section>
+
+<section id="s7">
+  <h2><span class="num">7</span>UI</h2>
+
+  <h3>7.1 진입점 &amp; ambient 시그널</h3>
+  <p><strong>대시보드 사이드바:</strong></p>
+<div class="ascii">Dashboard / History / [Reports ●] / Settings</div>
+  <ul>
+    <li>"Reports" entry. <code>unreadCount &gt; 0</code>일 때 오른쪽에 작은 dot<span class="dot"></span></li>
+    <li>클릭 시 <code>ReportArchiveView</code> 열림</li>
+  </ul>
+
+  <p><strong>메뉴바 아이콘:</strong></p>
+  <ul>
+    <li><code>unreadCount &gt; 0</code>일 때 아이콘 우상단에 작은 overlay dot</li>
+    <li>가장 최근 unread report를 열면 (즉 <code>unreadCount == 0</code>이 되면) 즉시 사라짐</li>
+    <li><strong>Popover 안에 "ready" 줄 없음</strong>. 배너 없음</li>
+  </ul>
+
+  <p><strong>선택적 알림</strong> (Settings 토글, 기본 OFF):</p>
+  <ul>
+    <li>ON일 때 report-ready 시점에 <code>NSUserNotification</code> 게시</li>
+    <li>주당 1회. 동일 <code>weekStart</code>에 중복 발송 안 함</li>
+  </ul>
+
+  <h3>7.2 ReportArchiveView (과거 리포트 리스트)</h3>
+  <p>사이드바에서 열림. <code>ReportStore.recent(limit: 52)</code> 표시.</p>
+<div class="ascii">┌───────────────────────────────────────────────────┐
+│ Reports                                           │
+├───────────────────────────────────────────────────┤
+│  ● May 11 – May 17, 2026     (unread)             │
+│    May 4  – May 10, 2026                          │
+│    Apr 27 – May 3, 2026                           │
+│    ...                                            │
+└───────────────────────────────────────────────────┘</div>
+  <ul>
+    <li>행 선택 시 그 주의 <code>WeeklyReportView</code> push</li>
+    <li>뷰 appear 시 <code>ReportStore.markRead(weekStart:)</code> 호출 → dot 사라짐</li>
+  </ul>
+
+  <h3>7.3 WeeklyReportView</h3>
+<div class="ascii">┌─────────────────────────────────────────────────────────────┐
+│ [&lt;]  Week of May 11–17, 2026  [&gt;]              [This Week]  │
+├─────────────────────────────────────────────────────────────┤
+│                                                             │
+│  ┌─ Week summary ──────────────────────────────────────┐   │
+│  │  Work    18h 32m   ▲ 2h 14m vs last week           │   │
+│  │  Play     4h 12m   ▼ 1h 30m                        │   │
+│  │  Neutral  6h 04m   ▲ 0h 22m                        │   │
+│  └────────────────────────────────────────────────────┘    │
+│                                                             │
+│  ┌─ When did you spend your time ──────────────────────┐   │
+│  │  [ 7×24 heatmap ]                                  │   │
+│  └────────────────────────────────────────────────────┘    │
+│                                                             │
+│  ┌─ Top apps ─┐ ┌─ Top sites ─┐                            │
+│  ...                                                        │
+│                                                             │
+│  ┌─ Deep-work moments ─┐ ┌─ Fragmented time ─┐             │
+│  ...                                                        │
+│                                                             │
+│  ┌─ What changed ──────────────────────────┐               │
+│  └─────────────────────────────────────────┘               │
+└─────────────────────────────────────────────────────────────┘</div>
+
+  <h3>7.4 HeatmapView</h3>
+  <ul>
+    <li><code>LazyVGrid</code>, 24열 × 7행, 셀 ~14×14, gap 2px</li>
+    <li>Y축: 로컬 요일 단축명, <code>firstWeekday</code>부터</li>
+    <li>X축: <code>0, 3, 6, 9, 12, 15, 18, 21</code></li>
+    <li>셀 색: dominant category hue, <code>opacity = max(0.1, totalSeconds/3600)</code></li>
+    <li>빈 셀: <code>DesignTokens.surface</code></li>
+    <li>Hover popover — <code>ReportQueries.hourBreakdown</code>으로 live 쿼리 (저장 payload X)</li>
+  </ul>
+
+  <h3>7.5 카드 시각 표준</h3>
+  <ul>
+    <li>기존 <code>DesignTokens</code> 재사용</li>
+    <li>카드: header → 본문 → optional footer link</li>
+    <li><code>ScrollView</code> 안 full-width <code>VStack</code></li>
+    <li>애니메이션 최소 (calm tone)</li>
+  </ul>
+
+  <h3>7.6 Empty states</h3>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Condition</th><th>View</th></tr></thead>
+    <tbody>
+      <tr><td>현재 주, row 없음</td><td>"This week's report will be ready at 5:00 AM on {nextStart}."</td></tr>
+      <tr><td>과거 주, row 없음, <code>dataDays &lt; 3</code></td><td>"Not enough tracking data for this week (need ≥ 3 days)."</td></tr>
+      <tr><td><code>ReportArchiveView</code> 비어있음 (신규 사용자)</td><td>"Your first report will appear after your first full week of tracking."</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3>7.7 ViewModel 패턴</h3>
+<pre><code>@MainActor
+final class WeeklyReportViewModel: ObservableObject {
+    @Published private(set) var report: WeeklyReport?
+    @Published private(set) var emptyReason: EmptyReason?
+    @Published var weekStart: Date
+
+    init(store: ReportStore, weekStart: Date) { ... }
+
+    func onAppear() {
+        if let r = store.load(weekStart: weekStart), r.isUnread {
+            try? store.markRead(weekStart: weekStart)
+        }
+    }
+
+    func goPrevious() { /* weekStart - 7d, reload */ }
+    func goNext()     { /* weekStart + 7d, capped at most recent */ }
+}
+
+enum EmptyReason {
+    case currentWeekNotReady(nextStart: Date)
+    case insufficientData(dataDays: Int)
+}</code></pre>
+</section>
+
+<section id="s8">
+  <h2><span class="num">8</span>Testing Strategy</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Layer</th><th>Approach</th></tr></thead>
+    <tbody>
+      <tr><td><code>Date.weekRange</code></td><td>XCTest — Mon(ko_KR) vs Sun(en_US), DST 전환 주, ISO-week 연도 경계</td></tr>
+      <tr><td><code>Date.isReportReady</code></td><td>XCTest with injected <code>Date.now</code> — 04:59 vs 05:00</td></tr>
+      <tr><td><code>ReportQueries.totals</code></td><td>XCTest + in-memory — 자정/주 경계, idle 제외</td></tr>
+      <tr><td><code>ReportQueries.heatmap</code></td><td>XCTest — 시간 경계 분할, dominant category, 168 셀</td></tr>
+      <tr><td><code>ReportQueries.deepWorkSessions</code></td><td>XCTest — 30분 inclusive, bundleId 변경/idle은 끊김, polling 갭은 안 끊음</td></tr>
+      <tr><td><code>ReportQueries.fragmentationRatio</code></td><td>XCTest — fixture, zero-activity = 0</td></tr>
+      <tr><td><code>ReportQueries.newcomersAndDeparted</code></td><td>XCTest — apps/domains, no overlap, empty-week</td></tr>
+      <tr><td><code>ReportQueries.topApps / topSites</code></td><td>XCTest — rank-change, tie-break</td></tr>
+      <tr><td><code>ReportGenerator</code></td><td>XCTest — <code>nil</code> when not ready, <code>nil</code> when <code>dataDays &lt; 3</code>, full payload otherwise</td></tr>
+      <tr><td><code>ReportStore</code></td><td>XCTest — upsert by weekStart, <code>markRead</code>, <code>unreadCount</code>, <code>observeRecent</code> emits on update</td></tr>
+      <tr><td><code>ReportScheduler.backfillOnLaunch</code></td><td>XCTest — seeded multi-week activities, idempotent on second run</td></tr>
+      <tr><td><code>ReportScheduler.startHourlyCheck</code></td><td>XCTest with injected clock — fires past 05:00 boundary</td></tr>
+      <tr><td><code>WeeklyReportViewModel</code> / <code>ReportArchiveView</code></td><td>Manual QA + read marking 가벼운 테스트</td></tr>
+      <tr><td><code>HeatmapView</code> / 카드</td><td>Manual QA</td></tr>
+      <tr><td>Migration v2</td><td>XCTest — v1 위에 v2 적용 시 빈 <code>reports</code> 테이블 생성, 기존 데이터 보존</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="s9">
+  <h2><span class="num">9</span>Configuration &amp; Build</h2>
+  <ul>
+    <li>신규 패키지 없음</li>
+    <li><code>Info.plist</code>: 알림 토글 V1 포함 시에만 <code>NSUserNotificationsUsageDescription</code> 추가. 아니면 함께 연기</li>
+    <li><code>TimedriftApp</code>이 launch 시 <code>ReportScheduler</code>를 <code>ActivityTracker</code>와 함께 부트. <code>backfillOnLaunch</code> + <code>startHourlyCheck</code></li>
+  </ul>
+</section>
+
+<section id="s10">
+  <h2><span class="num">10</span>Open Risks</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Risk</th><th>Mitigation</th></tr></thead>
+    <tbody>
+      <tr><td>수천 row 주에서 히트맵 성능</td><td>시간 단위 group-by를 DB 레이어에서. 5만 row fixture 검증</td></tr>
+      <tr><td>지난주 sparse 시 rank-change 오해</td><td><code>dataDays(prev) ≥ 3</code>일 때만 배지 표시</td></tr>
+      <tr><td>긴 activity span (idle misfire) totals 왜곡</td><td>idle filter는 recorder 단에서. <code>totals</code> 테스트로 확인</td></tr>
+      <tr><td>사용자가 <code>firstWeekday</code> 중간 변경</td><td>새 생성은 새 경계. 기존 row는 그대로. 소급 rewrite X</td></tr>
+      <tr><td>알림 권한 거부 (토글 시)</td><td>Soft fail, "permission required" 힌트</td></tr>
+      <tr><td>마이그레이션 후 첫 backfill 많은 row 생성</td><td>단일 트랜잭션. &lt;100 rows 예상. 365일 시드 DB로 검증</td></tr>
+      <tr><td>저장된 payload 포맷이 앱 버전 간 변경</td><td><code>CodingKeys</code> defaults로 버저닝. 미지 필드 무시. breaking change 시 v3 migration이 retention 안에 있으면 <code>activities</code>에서 재생성</td></tr>
+      <tr><td>사용자가 현재 주 Report를 반복적으로 열어봄</td><td>UI에 "ready at 5 AM on {date}" 명시 — 기대치 설정</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="s11">
+  <h2><span class="num">11</span>Implementation Order <span class="pill gray">preview</span></h2>
+  <p>의존성 따져 5개 phase로 묶음. phase 안에서는 context를 공유하거나 (표시된 경우) 병렬 작업 가능.</p>
+
+  <h3>Phase 1 — Data foundation <span class="pill gray">sequential · 1 PR</span></h3>
+  <ul>
+    <li><code>Date.weekRange</code> + <code>Date.isReportReady</code> 확장</li>
+    <li>Migration v2 (<code>reports</code> table) + <code>ReportRecord</code> 매핑</li>
+    <li><code>ReportQueries</code>: <code>totals</code>, <code>heatmap</code>, <code>topApps</code>, <code>topSites</code>, <code>deepWorkSessions</code>, <code>fragmentationRatio</code>, <code>newcomersAndDeparted</code>, <code>dataDays</code>, <code>hourBreakdown</code></li>
+  </ul>
+  <p style="color: var(--muted); font-size: 13.5px;">TDD with GRDB in-memory throughout.</p>
+
+  <h3>Phase 2 — Generation pipeline <span class="pill gray">sequential · 1 PR</span></h3>
+  <ul>
+    <li><code>ReportGenerator</code> — queries 조합 → payload</li>
+    <li><code>ReportStore</code> — upsert, load, recent, markRead, unreadCount + <code>ValueObservation</code></li>
+    <li><code>ReportScheduler</code> — backfill on launch + hourly check + wake hook</li>
+    <li><code>TimedriftApp</code>에 <code>ActivityTracker</code>와 함께 와이어링</li>
+  </ul>
+
+  <h3>Phase 3 — UI building blocks <span class="pill">parallel ok</span></h3>
+  <ul>
+    <li><strong>Track A:</strong> <code>HeatmapView</code> 재사용 컴포넌트 (manual QA, seeded payload로)</li>
+    <li><strong>Track B:</strong> 카드 6개 (<code>WeekSummaryCard</code>, <code>HeatmapCard</code>, <code>TopRankCard</code>, <code>DeepWorkCard</code>, <code>FragmentationCard</code>, <code>ChangesCard</code>) — pure presentation, sub-model 받음</li>
+  </ul>
+
+  <h3>Phase 4 — Screens + ambient signals <span class="pill gray">sequential · 1 PR</span></h3>
+  <ul>
+    <li><code>WeeklyReportView</code> + <code>WeeklyReportViewModel</code> + week navigator + empty states</li>
+    <li><code>ReportArchiveView</code> + Dashboard 사이드바 entry</li>
+    <li>사이드바 dot + 메뉴바 아이콘 dot (둘 다 <code>observeUnreadCount</code> 구독, 작은 add-on)</li>
+  </ul>
+
+  <h3>Phase 5 — Notifications <span class="pill gray">optional · deferrable</span></h3>
+  <ul>
+    <li>Settings 토글 "Weekly report notification"</li>
+    <li><code>ReportScheduler</code>가 ready 시점에 <code>NSUserNotification</code> 게시</li>
+    <li><code>Info.plist</code>에 <code>NSUserNotificationsUsageDescription</code></li>
+  </ul>
+
+  <div class="callout"><strong>예상 5–7일</strong> for Phase 1–4 · +0.5일 for Phase 5</div>
+</section>
+
+<footer>
+  Timedrift · Weekly Report Design Spec · 2026-05-20
+</footer>
+
+</div>
+</body>
+</html>
