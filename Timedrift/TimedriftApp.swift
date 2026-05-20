@@ -6,6 +6,7 @@ import Combine
 struct TimedriftApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var tracker = ActivityTracker.shared
+    @StateObject private var menuBarReports = MenuBarReportsObserver()
 
     var body: some Scene {
         MenuBarExtra {
@@ -43,6 +44,19 @@ struct TimedriftApp: App {
 
     @ViewBuilder
     private var menuBarLabel: some View {
+        ZStack(alignment: .topTrailing) {
+            baseMenuBarIcon
+            if menuBarReports.unreadCount > 0 {
+                Circle()
+                    .fill(Color.accentColor)
+                    .frame(width: 6, height: 6)
+                    .offset(x: 2, y: -2)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var baseMenuBarIcon: some View {
         switch tracker.status {
         case .running:
             Image("MenuBarIcon")
