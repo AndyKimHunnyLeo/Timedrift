@@ -99,4 +99,58 @@ enum ReportQueries {
                               playSeconds: Int(play),
                               neutralSeconds: Int(neutral))
     }
+
+    static func heatmap(_ db: Database, weekStart: Date) throws -> [[HeatmapCell]] {
+        let cal = Calendar.current
+        let weekEnd = cal.date(byAdding: .day, value: 7, to: weekStart)!
+        let acts = try Activity
+            .filter(Activity.Columns.isIdle == false)
+            .filter(Activity.Columns.startTime < weekEnd)
+            .filter(Activity.Columns.endTime == nil || Activity.Columns.endTime > weekStart)
+            .fetchAll(db)
+
+        var totals = Array(repeating: Array(repeating: 0.0, count: 24), count: 7)
+        var dominant = Array(repeating: Array(repeating: [Int64: Double](), count: 24), count: 7)
+
+        for a in acts {
+            let actStart = max(a.startTime, weekStart)
+            let actEnd = min(a.endTime ?? weekEnd, weekEnd)
+            guard actEnd > actStart else { continue }
+
+            var cursor = actStart
+            while cursor < actEnd {
+                let hourStart = cal.date(bySettingHour: cal.component(.hour, from: cursor),
+                                         minute: 0, second: 0, of: cursor)!
+                let nextHour = cal.date(byAdding: .hour, value: 1, to: hourStart)!
+                let cellEnd = min(nextHour, actEnd)
+                let seconds = cellEnd.timeIntervalSince(cursor)
+
+                let dayIndex = cal.dateComponents([.day], from: weekStart, to: hourStart).day ?? 0
+                let hour = cal.component(.hour, from: hourStart)
+                guard dayIndex >= 0, dayIndex < 7, hour >= 0, hour < 24 else {
+                    cursor = cellEnd
+                    continue
+                }
+                totals[dayIndex][hour] += seconds
+                if let cat = a.categoryId {
+                    dominant[dayIndex][hour][cat, default: 0] += seconds
+                }
+                cursor = cellEnd
+            }
+        }
+
+        var grid: [[HeatmapCell]] = []
+        for day in 0..<7 {
+            var row: [HeatmapCell] = []
+            for hour in 0..<24 {
+                let total = Int(totals[day][hour])
+                let dom = dominant[day][hour].max(by: { $0.value < $1.value })?.key
+                row.append(HeatmapCell(dayIndex: day, hour: hour,
+                                       totalSeconds: total,
+                                       dominantCategoryId: dom))
+            }
+            grid.append(row)
+        }
+        return grid
+    }
 }
