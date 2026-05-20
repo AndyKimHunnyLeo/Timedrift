@@ -49,22 +49,19 @@ pkill -f 'Timedrift.app/Contents/MacOS/Timedrift' 2>/dev/null || true
 # Give the system a moment to release the bundle file handles.
 sleep 0.5
 
-# Ad-hoc signed binaries get a new cdHash every build, and macOS TCC keys
-# trust by (bundleID + signature). So the new binary is treated as a
-# different app from the previous build's TCC entry — the toggle in System
-# Settings reads ON but the running process is denied. Reset both
-# Accessibility and AppleEvents so the new build prompts cleanly.
+# Stable codesigning ("Timedrift Dev" identity, see scripts/setup-codesign-identity.sh)
+# keeps cdHash consistent across rebuilds, so TCC trust persists. Only reset
+# when explicitly requested (e.g. switching cert, debugging permission issues).
 BUNDLE_ID="dev.andykim.Timedrift"
-echo "→ Resetting stale TCC entries for $BUNDLE_ID (re-grant required after launch)"
-tccutil reset Accessibility "$BUNDLE_ID" >/dev/null 2>&1 || true
-tccutil reset AppleEvents "$BUNDLE_ID" >/dev/null 2>&1 || true
+if [[ "${RESET_TCC:-0}" == "1" ]]; then
+  echo "→ RESET_TCC=1 set — resetting Accessibility & AppleEvents (re-grant required)"
+  tccutil reset Accessibility "$BUNDLE_ID" >/dev/null 2>&1 || true
+  tccutil reset AppleEvents "$BUNDLE_ID" >/dev/null 2>&1 || true
+fi
 
 echo "→ Installing to $INSTALL_PATH"
 mkdir -p "$INSTALL_DIR"
 ditto "$BUILD_PATH" "$INSTALL_PATH"
-
-echo "⚠️  Bundle ID changed: re-grant Accessibility & AppleEvents permissions on first launch."
-echo "    Optionally remove the old 'WatchingYou' entry from System Settings → Privacy & Security."
 
 echo "→ Launching"
 open "$INSTALL_PATH"
