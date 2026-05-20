@@ -201,7 +201,7 @@ enum ReportQueries {
                 current.end = max(current.end, clipEnd)
                 run = current
             } else {
-                if let current = run, current.end.timeIntervalSince(current.start) > Double(minSeconds) {
+                if let current = run, current.end.timeIntervalSince(current.start) >= Double(minSeconds) {
                     sessions.append(DeepWorkSession(startTime: current.start,
                                                     endTime: current.end,
                                                     bundleId: current.bundleId,
@@ -210,7 +210,7 @@ enum ReportQueries {
                 run = isWork ? (a.bundleId, a.appName, clipStart, clipEnd) : nil
             }
         }
-        if let current = run, current.end.timeIntervalSince(current.start) > Double(minSeconds) {
+        if let current = run, current.end.timeIntervalSince(current.start) >= Double(minSeconds) {
             sessions.append(DeepWorkSession(startTime: current.start,
                                             endTime: current.end,
                                             bundleId: current.bundleId,

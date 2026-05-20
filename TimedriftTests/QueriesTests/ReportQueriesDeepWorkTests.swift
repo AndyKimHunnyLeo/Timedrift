@@ -73,7 +73,7 @@ final class ReportQueriesDeepWorkTests: XCTestCase {
         let s = weekStart.addingTimeInterval(3600)
         try insert("Xcode", s, s.addingTimeInterval(1000), cat: workId)
         try insert("Spotify", s.addingTimeInterval(1000), s.addingTimeInterval(1100), cat: playId)
-        try insert("Xcode", s.addingTimeInterval(1100), s.addingTimeInterval(2900), cat: workId)
+        try insert("Xcode", s.addingTimeInterval(1100), s.addingTimeInterval(2800), cat: workId)
 
         let result = try db.dbPool.read { db in
             try ReportQueries.deepWorkSessions(db, weekStart: weekStart,
