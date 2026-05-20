@@ -84,5 +84,24 @@ enum Migrations {
                           on: "website_visits",
                           columns: ["domain", "startTime"])
         }
+
+        migrator.registerMigration("v2") { db in
+            try db.create(table: "reports") { table in
+                table.autoIncrementedPrimaryKey("id")
+                table.column("uuid", .text).notNull().unique()
+                table.column("weekStart", .datetime).notNull().unique()
+                table.column("generatedAt", .datetime).notNull()
+                table.column("readAt", .datetime)
+                table.column("payload", .text).notNull()
+                table.column("createdAt", .datetime).notNull()
+            }
+            try db.create(index: "idx_reports_weekStart",
+                          on: "reports",
+                          columns: ["weekStart"])
+            try db.create(index: "idx_reports_readAt_null",
+                          on: "reports",
+                          columns: ["readAt"],
+                          condition: Column("readAt") == nil)
+        }
     }
 }
