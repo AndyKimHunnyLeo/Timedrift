@@ -8,8 +8,10 @@ struct TimedriftApp: App {
     @StateObject private var tracker = ActivityTracker.shared
 
     var body: some Scene {
-        MenuBarExtra("Timedrift", systemImage: menuBarSymbol) {
+        MenuBarExtra {
             MenuBarView(tracker: tracker)
+        } label: {
+            menuBarLabel
         }
         .menuBarExtraStyle(.window)
 
@@ -33,13 +35,17 @@ struct TimedriftApp: App {
         }
     }
 
-    private var menuBarSymbol: String {
+    @ViewBuilder
+    private var menuBarLabel: some View {
         switch tracker.status {
-        case .running: return "clock.fill"
-        case .pausedByUser, .pausedDeveloperMode: return "pause.circle.fill"
-        case .pausedNoPermission: return "exclamationmark.triangle.fill"
-        case .error: return "exclamationmark.triangle.fill"
-        case .stopped: return "clock"
+        case .running:
+            Image("MenuBarIcon")
+        case .stopped:
+            Image("MenuBarIcon").opacity(0.45)
+        case .pausedByUser, .pausedDeveloperMode:
+            Image(systemName: "pause.circle.fill")
+        case .pausedNoPermission, .error:
+            Image(systemName: "exclamationmark.triangle.fill")
         }
     }
 }
@@ -48,6 +54,7 @@ struct TimedriftApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var launchWindow: NSWindow?
     private var permissionsCancellable: AnyCancellable?
+    private var reportScheduler: ReportScheduler?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
@@ -56,6 +63,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let tracker = ActivityTracker.shared
         tracker.start()
+
+        let reportStore = ReportStore(dbPool: DatabaseManager.shared.dbPool)
+        let scheduler = ReportScheduler(store: reportStore,
+                                        generator: ReportGenerator(),
+                                        dbPool: DatabaseManager.shared.dbPool)
+        reportScheduler = scheduler
+        scheduler.startHourlyCheck()
+        Task { try? await scheduler.backfillOnLaunch() }
 
         let settings = AppSettings.shared
 
