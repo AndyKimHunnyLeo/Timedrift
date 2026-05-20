@@ -219,6 +219,46 @@ enum ReportQueries {
         return sessions
     }
 
+    static func fragmentationRatio(_ db: Database,
+                                   weekStart: Date,
+                                   subSeconds: Int = 300) throws -> Double {
+        let cal = Calendar.current
+        let weekEnd = cal.date(byAdding: .day, value: 7, to: weekStart)!
+        let acts = try Activity
+            .filter(Activity.Columns.isIdle == false)
+            .filter(Activity.Columns.startTime < weekEnd)
+            .filter(Activity.Columns.endTime == nil || Activity.Columns.endTime > weekStart)
+            .fetchAll(db)
+
+        var totalSeconds = 0.0
+        var fragmentSeconds = 0.0
+        for a in acts {
+            let s = max(0, min(a.endTime ?? weekEnd, weekEnd).timeIntervalSince(max(a.startTime, weekStart)))
+            guard s > 0 else { continue }
+            totalSeconds += s
+            if s < Double(subSeconds) { fragmentSeconds += s }
+        }
+        return totalSeconds == 0 ? 0 : fragmentSeconds / totalSeconds
+    }
+
+    static func dataDays(_ db: Database, weekStart: Date) throws -> Int {
+        let cal = Calendar.current
+        let weekEnd = cal.date(byAdding: .day, value: 7, to: weekStart)!
+        let acts = try Activity
+            .filter(Activity.Columns.isIdle == false)
+            .filter(Activity.Columns.startTime < weekEnd)
+            .filter(Activity.Columns.endTime == nil || Activity.Columns.endTime > weekStart)
+            .fetchAll(db)
+
+        var days = Set<Int>()
+        for a in acts {
+            let s = max(a.startTime, weekStart)
+            let dayIndex = cal.dateComponents([.day], from: weekStart, to: s).day ?? 0
+            if dayIndex >= 0 && dayIndex < 7 { days.insert(dayIndex) }
+        }
+        return days.count
+    }
+
     // MARK: - Private helpers
 
     private struct Aggregate {
