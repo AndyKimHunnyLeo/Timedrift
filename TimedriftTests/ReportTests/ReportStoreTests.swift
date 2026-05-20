@@ -54,4 +54,25 @@ final class ReportStoreTests: XCTestCase {
         let r = store.recent(limit: 10)
         XCTAssertEqual(r.map(\.weekStart), [w0, w1, w2])
     }
+
+    func test_markRead_setsReadAt() throws {
+        let week = Date(timeIntervalSince1970: 1_715_000_000).weekRange.start
+        try store.save(makePayload(), weekStart: week, now: Date())
+        try store.markRead(weekStart: week, now: Date())
+
+        let loaded = store.load(weekStart: week)
+        XCTAssertNotNil(loaded?.readAt)
+        XCTAssertFalse(loaded!.isUnread)
+    }
+
+    func test_unreadCount_reflectsState() throws {
+        let cal = Calendar.current
+        let w0 = Date(timeIntervalSince1970: 1_715_000_000).weekRange.start
+        let w1 = cal.date(byAdding: .day, value: -7, to: w0)!
+        try store.save(makePayload(), weekStart: w0, now: Date())
+        try store.save(makePayload(), weekStart: w1, now: Date())
+        XCTAssertEqual(store.unreadCount(), 2)
+        try store.markRead(weekStart: w0, now: Date())
+        XCTAssertEqual(store.unreadCount(), 1)
+    }
 }

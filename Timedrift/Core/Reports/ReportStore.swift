@@ -68,6 +68,57 @@ final class ReportStore {
         }) ?? []
     }
 
+    func markRead(weekStart: Date, now: Date = Date()) throws {
+        try dbPool.write { db in
+            try db.execute(sql: """
+                UPDATE reports SET readAt = ? WHERE weekStart = ? AND readAt IS NULL
+                """, arguments: [now, weekStart])
+        }
+    }
+
+    func unreadCount() -> Int {
+        (try? dbPool.read { db in
+            try ReportRecord
+                .filter(ReportRecord.Columns.readAt == nil)
+                .fetchCount(db)
+        }) ?? 0
+    }
+
+    func observeUnreadCount() -> AnyPublisher<Int, Never> {
+        ValueObservation
+            .tracking { db in
+                try ReportRecord
+                    .filter(ReportRecord.Columns.readAt == nil)
+                    .fetchCount(db)
+            }
+            .publisher(in: dbPool)
+            .replaceError(with: 0)
+            .eraseToAnyPublisher()
+    }
+
+    func observeRecent(limit: Int) -> AnyPublisher<[WeeklyReport], Never> {
+        let decoder = self.decoder
+        return ValueObservation
+            .tracking { db -> [WeeklyReport] in
+                let recs = try ReportRecord
+                    .order(ReportRecord.Columns.weekStart.desc)
+                    .limit(limit)
+                    .fetchAll(db)
+                return recs.compactMap { rec -> WeeklyReport? in
+                    guard let data = rec.payload.data(using: .utf8),
+                          let payload = try? decoder.decode(WeeklyReportPayload.self, from: data)
+                    else { return nil }
+                    return WeeklyReport(weekStart: rec.weekStart,
+                                        generatedAt: rec.generatedAt,
+                                        readAt: rec.readAt,
+                                        payload: payload)
+                }
+            }
+            .publisher(in: dbPool)
+            .replaceError(with: [])
+            .eraseToAnyPublisher()
+    }
+
     private func hydrate(_ rec: ReportRecord) throws -> WeeklyReport {
         let data = rec.payload.data(using: .utf8) ?? Data()
         let payload = try decoder.decode(WeeklyReportPayload.self, from: data)
