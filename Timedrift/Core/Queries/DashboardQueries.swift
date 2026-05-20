@@ -199,6 +199,52 @@ enum DashboardQueries {
             .sorted { $0.seconds > $1.seconds }
     }
 
+    /// All apps that contributed to `categoryId` on the given `day`, sorted by seconds desc.
+    /// Unlike topApps, NO limit — this is for the drill-down panel showing why the total is what it is.
+    static func appsForCategory(_ db: Database, day: Date, categoryId: Int64, now: Date = Date()) throws -> [AppUsage] {
+        let acts = try overlappingActivities(db, day: day, now: now)
+            .filter { $0.categoryId == categoryId }
+        return aggregate(activities: acts, day: day, now: now)
+            .sorted { $0.seconds > $1.seconds }
+    }
+
+    /// All domains that contributed to `categoryId` on the given `day`.
+    /// A domain inherits its category from the parent activity (most-recent wins).
+    static func domainsForCategory(_ db: Database, day: Date, categoryId: Int64, now: Date = Date()) throws -> [DomainUsage] {
+        let (start, end) = day.dayRange
+        let visits = try WebsiteVisit
+            .filter(WebsiteVisit.Columns.startTime < end)
+            .filter(WebsiteVisit.Columns.endTime == nil || WebsiteVisit.Columns.endTime > start)
+            .fetchAll(db)
+        guard !visits.isEmpty else { return [] }
+
+        let activityIds = Set(visits.map { $0.activityId })
+        let activities = try Activity
+            .filter(activityIds.contains(Activity.Columns.id))
+            .fetchAll(db)
+        var categoryByActivity: [Int64: Int64?] = [:]
+        for a in activities {
+            if let id = a.id { categoryByActivity[id] = a.categoryId }
+        }
+
+        struct Acc { var seconds: TimeInterval; var categoryId: Int64? }
+        var byDomain: [String: Acc] = [:]
+        for visit in visits {
+            let parentCategory = categoryByActivity[visit.activityId] ?? nil
+            guard parentCategory == categoryId else { continue }
+            let clipStart = max(visit.startTime, start)
+            let effectiveEnd = visit.endTime ?? now
+            let clipEnd = min(effectiveEnd, end, now)
+            let seconds = max(0, clipEnd.timeIntervalSince(clipStart))
+            guard seconds > 0 else { continue }
+            byDomain[visit.domain, default: Acc(seconds: 0, categoryId: categoryId)].seconds += seconds
+        }
+
+        return byDomain
+            .map { DomainUsage(domain: $0.key, seconds: $0.value.seconds, categoryId: $0.value.categoryId) }
+            .sorted { $0.seconds > $1.seconds }
+    }
+
     // MARK: - Helpers
 
     private static func overlappingActivities(_ db: Database, day: Date, now: Date) throws -> [Activity] {
