@@ -10,7 +10,7 @@ struct TimedriftApp: App {
 
     var body: some Scene {
         MenuBarExtra {
-            MenuBarView(tracker: tracker)
+            MenuBarView(tracker: tracker, reportsObserver: menuBarReports)
         } label: {
             menuBarLabel
         }

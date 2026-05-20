@@ -26,5 +26,7 @@
 	<string>Timedrift reads the URL of your active browser tab to show per-site time.</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>Copyright © 2026 Supahuman Limited. All rights reserved.</string>
+	<key>NSUserNotificationsUsageDescription</key>
+	<string>Timedrift posts a notification when your weekly report is ready (only if you enable the toggle in Settings).</string>
 </dict>
 </plist>

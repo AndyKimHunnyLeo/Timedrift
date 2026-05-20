@@ -4,8 +4,8 @@ import Combine
 
 struct MenuBarView: View {
     @ObservedObject var tracker: ActivityTracker
+    @ObservedObject var reportsObserver: MenuBarReportsObserver
     @StateObject private var viewModel = MenuBarViewModel()
-    @StateObject private var reportsObserver = MenuBarReportsObserver()
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {

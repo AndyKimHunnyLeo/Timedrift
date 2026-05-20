@@ -41,6 +41,7 @@ targets:
         LSMinimumSystemVersion: "13.0"
         NSHumanReadableCopyright: "Copyright © 2026 Supahuman Limited. All rights reserved."
         NSAppleEventsUsageDescription: "Timedrift reads the URL of your active browser tab to show per-site time."
+        NSUserNotificationsUsageDescription: "Timedrift posts a notification when your weekly report is ready (only if you enable the toggle in Settings)."
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.andykim.Timedrift
