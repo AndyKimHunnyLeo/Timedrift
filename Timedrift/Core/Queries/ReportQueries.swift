@@ -259,7 +259,64 @@ enum ReportQueries {
         return days.count
     }
 
+    static func newcomersAndDeparted(_ db: Database, weekStart: Date)
+        throws -> (newcomers: [ReportEntity], departed: [ReportEntity])
+    {
+        let cal = Calendar.current
+        let weekEnd = cal.date(byAdding: .day, value: 7, to: weekStart)!
+        let prevStart = cal.date(byAdding: .day, value: -7, to: weekStart)!
+
+        let thisApps = try appsAndDomains(db, from: weekStart, to: weekEnd)
+        let prevApps = try appsAndDomains(db, from: prevStart, to: weekStart)
+
+        let thisIds = Set(thisApps.map(\.id))
+        let prevIds = Set(prevApps.map(\.id))
+
+        let newIds = thisIds.subtracting(prevIds)
+        let outIds = prevIds.subtracting(thisIds)
+
+        let newcomers = thisApps.filter { newIds.contains($0.id) }
+        let departed = prevApps.filter { outIds.contains($0.id) }
+        return (newcomers, departed)
+    }
+
+    static func hourBreakdown(_ db: Database,
+                              weekStart: Date,
+                              dayIndex: Int,
+                              hour: Int,
+                              limit: Int = 2) throws -> [RankedItem] {
+        let cal = Calendar.current
+        guard let dayStart = cal.date(byAdding: .day, value: dayIndex, to: weekStart),
+              let hourStart = cal.date(bySettingHour: hour, minute: 0, second: 0, of: dayStart) else {
+            return []
+        }
+        let hourEnd = cal.date(byAdding: .hour, value: 1, to: hourStart)!
+        let aggs = try appAggregates(db, from: hourStart, to: hourEnd)
+        return rankedItems(current: aggs, previous: [], limit: limit)
+    }
+
     // MARK: - Private helpers
+
+    private static func appsAndDomains(_ db: Database, from start: Date, to end: Date) throws -> [ReportEntity] {
+        let acts = try Activity
+            .filter(Activity.Columns.isIdle == false)
+            .filter(Activity.Columns.startTime < end)
+            .filter(Activity.Columns.endTime == nil || Activity.Columns.endTime > start)
+            .fetchAll(db)
+        var appsBy: [String: String] = [:]
+        for a in acts { appsBy[a.bundleId] = a.appName }
+
+        let visits = try WebsiteVisit
+            .filter(WebsiteVisit.Columns.startTime < end)
+            .filter(WebsiteVisit.Columns.endTime == nil || WebsiteVisit.Columns.endTime > start)
+            .fetchAll(db)
+        var domains = Set<String>()
+        for v in visits { domains.insert(v.domain) }
+
+        let appEntities = appsBy.map { ReportEntity.app(bundleId: $0.key, appName: $0.value) }
+        let siteEntities = domains.map { ReportEntity.site(domain: $0) }
+        return appEntities + siteEntities
+    }
 
     private struct Aggregate {
         let identifier: String
