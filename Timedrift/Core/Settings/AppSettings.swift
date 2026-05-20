@@ -21,6 +21,10 @@ final class AppSettings: ObservableObject {
         didSet { UserDefaults.standard.set(hasShownWelcome, forKey: Keys.welcome) }
     }
 
+    @Published var weeklyReportNotificationEnabled: Bool {
+        didSet { UserDefaults.standard.set(weeklyReportNotificationEnabled, forKey: Keys.weeklyReportNotif) }
+    }
+
     private init() {
         let defaults = UserDefaults.standard
         let storedPolling = defaults.double(forKey: Keys.polling)
@@ -29,6 +33,7 @@ final class AppSettings: ObservableObject {
         self.idleThreshold = storedIdle == 0 ? 180.0 : storedIdle
         self.developerMode = defaults.bool(forKey: Keys.devMode)
         self.hasShownWelcome = defaults.bool(forKey: Keys.welcome)
+        self.weeklyReportNotificationEnabled = defaults.bool(forKey: Keys.weeklyReportNotif)
     }
 
     private enum Keys {
@@ -36,5 +41,6 @@ final class AppSettings: ObservableObject {
         static let idle = "settings.idleThreshold"
         static let devMode = "settings.developerMode"
         static let welcome = "settings.hasShownWelcome"
+        static let weeklyReportNotif = "settings.weeklyReportNotificationEnabled"
     }
 }

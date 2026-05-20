@@ -37,6 +37,12 @@ struct SettingsView: View {
                 ))
                 Text("Auto-start on login is coming in a future version.")
                     .font(.caption).foregroundStyle(.secondary)
+
+                Section("Reports") {
+                    Toggle("Weekly report notification", isOn: $settings.weeklyReportNotificationEnabled)
+                    Text("Sends a notification when each week's report is ready.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
             }
             Spacer()
         }

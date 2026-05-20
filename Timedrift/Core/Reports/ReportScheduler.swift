@@ -1,6 +1,7 @@
 import Foundation
 import GRDB
 import AppKit
+import UserNotifications
 
 final class ReportScheduler {
     private let store: ReportStore
@@ -43,6 +44,31 @@ final class ReportScheduler {
         }
         guard let payload else { return }
         try store.save(payload, weekStart: weekStart, now: now)
+        await postReportReadyNotificationIfEnabled(weekStart: weekStart)
+    }
+
+    private func postReportReadyNotificationIfEnabled(weekStart: Date) async {
+        let enabled = await MainActor.run { AppSettings.shared.weeklyReportNotificationEnabled }
+        guard enabled else { return }
+
+        let center = UNUserNotificationCenter.current()
+        let granted = (try? await center.requestAuthorization(options: [.alert, .sound])) ?? false
+        guard granted else { return }
+
+        let content = UNMutableNotificationContent()
+        content.title = "Your weekly report is ready"
+        let fmt = DateFormatter()
+        fmt.dateFormat = "MMM d"
+        let end = Calendar.current.date(byAdding: .day, value: 6, to: weekStart) ?? weekStart
+        content.body = "Week of \(fmt.string(from: weekStart)) – \(fmt.string(from: end))"
+        content.sound = .default
+
+        let request = UNNotificationRequest(
+            identifier: "weekly-report-\(weekStart.timeIntervalSince1970)",
+            content: content,
+            trigger: nil
+        )
+        try? await center.add(request)
     }
 
     @MainActor
