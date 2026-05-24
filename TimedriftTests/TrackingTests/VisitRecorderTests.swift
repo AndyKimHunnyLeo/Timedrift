@@ -112,6 +112,109 @@ final class VisitRecorderTests: XCTestCase {
         XCTAssertNoThrow(try recorder.closePending(activityId: activityId))
     }
 
+    func test_record_closesPreviousActivityVisit_whenActivityRotates() throws {
+        var otherId: Int64 = 0
+        try db.dbPool.write { dbConn in
+            var act = Activity(id: nil, uuid: UUID().uuidString,
+                               bundleId: "com.google.Chrome",
+                               appName: "Chrome",
+                               windowTitle: nil,
+                               startTime: Date(),
+                               endTime: nil,
+                               isIdle: false,
+                               categoryId: nil,
+                               createdAt: Date())
+            try act.insert(dbConn)
+            otherId = act.id!
+        }
+        let t0 = Date()
+        let t1 = t0.addingTimeInterval(60)
+
+        try recorder.record(activityId: activityId,
+                            tab: BrowserTab(url: "https://a.com/", title: "A"),
+                            now: t0)
+        try recorder.record(activityId: otherId,
+                            tab: BrowserTab(url: "https://b.com/", title: "B"),
+                            now: t1)
+
+        let visits = try fetchVisits()
+        XCTAssertEqual(visits.count, 2)
+        XCTAssertEqual(visits[0].activityId, activityId)
+        XCTAssertNotNil(visits[0].endTime, "old activity's visit must be closed when a new activity opens a visit")
+        XCTAssertEqual(visits[0].endTime?.timeIntervalSinceReferenceDate ?? 0,
+                       t1.timeIntervalSinceReferenceDate, accuracy: 0.01)
+        XCTAssertEqual(visits[1].activityId, otherId)
+        XCTAssertNil(visits[1].endTime)
+    }
+
+    func test_cleanupOrphaned_usesParentActivityEndTime() throws {
+        let start = Date().addingTimeInterval(-3600)
+        let parentEnd = start.addingTimeInterval(600)
+        var parentId: Int64 = 0
+        try db.dbPool.write { dbConn in
+            var act = Activity(id: nil, uuid: UUID().uuidString,
+                               bundleId: "com.google.Chrome",
+                               appName: "Chrome",
+                               windowTitle: nil,
+                               startTime: start,
+                               endTime: parentEnd,
+                               isIdle: false,
+                               categoryId: nil,
+                               createdAt: start)
+            try act.insert(dbConn)
+            parentId = act.id!
+
+            var visit = WebsiteVisit(id: nil,
+                                     uuid: UUID().uuidString,
+                                     activityId: parentId,
+                                     url: "https://orphan.com/",
+                                     domain: "orphan.com",
+                                     title: nil,
+                                     startTime: start,
+                                     endTime: nil)
+            try visit.insert(dbConn)
+        }
+
+        try recorder.cleanupOrphaned()
+
+        let visits = try fetchVisits()
+        XCTAssertEqual(visits.count, 1)
+        XCTAssertEqual(visits[0].endTime?.timeIntervalSinceReferenceDate ?? 0,
+                       parentEnd.timeIntervalSinceReferenceDate, accuracy: 0.01)
+    }
+
+    func test_cleanupOrphaned_fallsBackToStartPlus5Minutes_whenParentAlsoOrphaned() throws {
+        let start = Date().addingTimeInterval(-3600)
+        try db.dbPool.write { dbConn in
+            var act = Activity(id: nil, uuid: UUID().uuidString,
+                               bundleId: "com.google.Chrome",
+                               appName: "Chrome",
+                               windowTitle: nil,
+                               startTime: start,
+                               endTime: nil,
+                               isIdle: false,
+                               categoryId: nil,
+                               createdAt: start)
+            try act.insert(dbConn)
+            var visit = WebsiteVisit(id: nil,
+                                     uuid: UUID().uuidString,
+                                     activityId: act.id!,
+                                     url: "https://orphan.com/",
+                                     domain: "orphan.com",
+                                     title: nil,
+                                     startTime: start,
+                                     endTime: nil)
+            try visit.insert(dbConn)
+        }
+
+        try recorder.cleanupOrphaned()
+
+        let visits = try fetchVisits()
+        XCTAssertEqual(visits.count, 1)
+        let elapsed = (visits[0].endTime?.timeIntervalSince(start)) ?? 0
+        XCTAssertEqual(elapsed, 300, accuracy: 1.0, "fallback should be startTime + 5 minutes")
+    }
+
     func test_closeAllPending_closesAcrossActivities() throws {
         var otherId: Int64 = 0
         try db.dbPool.write { dbConn in

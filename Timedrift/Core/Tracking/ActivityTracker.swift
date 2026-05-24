@@ -90,6 +90,7 @@ final class ActivityTracker: ObservableObject {
 
         do {
             try recorder.cleanupOrphaned()
+            try visitRecorder.cleanupOrphaned()
         } catch {
             status = .error("Cleanup failed: \(error.localizedDescription)")
             return
