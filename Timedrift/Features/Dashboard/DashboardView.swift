@@ -28,6 +28,15 @@ struct DashboardView: View {
                     TopSitesView(sites: viewModel.topSites,
                                  categories: viewModel.categories)
                 }
+                if !viewModel.unclassifiedSites.isEmpty {
+                    UnclassifiedSitesListView(
+                        sites: viewModel.unclassifiedSites,
+                        categories: viewModel.categories,
+                        onPick: { domain, categoryId in
+                            viewModel.quickClassifyDomain(domain, to: categoryId)
+                        }
+                    )
+                }
                 UnclassifiedListView(
                     apps: viewModel.unclassified,
                     categories: viewModel.categories,

@@ -96,6 +96,40 @@ enum DashboardQueries {
             .sorted { $0.seconds > $1.seconds }
     }
 
+    /// Domains visited within `day` that have no enabled domain rule.
+    /// These are the sites that fell back to the browser app's category
+    /// (or neutral). Sorted by clipped seconds descending.
+    static func unclassifiedDomains(_ db: Database, day: Date, now: Date = Date()) throws -> [DomainUsage] {
+        let (start, end) = day.dayRange
+        let visits = try WebsiteVisit
+            .filter(WebsiteVisit.Columns.startTime < end)
+            .filter(WebsiteVisit.Columns.endTime == nil || WebsiteVisit.Columns.endTime > start)
+            .fetchAll(db)
+
+        guard !visits.isEmpty else { return [] }
+
+        let ruledDomains: Set<String> = Set(try Rule
+            .filter(Rule.Columns.enabled == true)
+            .filter(Rule.Columns.matchType == RuleMatchType.domain.rawValue)
+            .fetchAll(db)
+            .map { $0.pattern })
+
+        var byDomain: [String: TimeInterval] = [:]
+        for visit in visits {
+            if ruledDomains.contains(visit.domain) { continue }
+            let clipStart = max(visit.startTime, start)
+            let effectiveEnd = visit.endTime ?? now
+            let clipEnd = min(effectiveEnd, end, now)
+            let seconds = max(0, clipEnd.timeIntervalSince(clipStart))
+            guard seconds > 0 else { continue }
+            byDomain[visit.domain, default: 0] += seconds
+        }
+
+        return byDomain
+            .map { DomainUsage(domain: $0.key, seconds: $0.value, categoryId: nil) }
+            .sorted { $0.seconds > $1.seconds }
+    }
+
     /// All apps ever seen with total seconds across all time. categoryId is taken
     /// from the most-recent activity for each bundleId. Sorted by seconds desc.
     static func allApps(_ db: Database, now: Date = Date()) throws -> [AppUsage] {

@@ -9,6 +9,7 @@ final class DashboardViewModel: ObservableObject {
     @Published var topApps: [AppUsage] = []
     @Published var topSites: [DomainUsage] = []
     @Published var unclassified: [AppUsage] = []
+    @Published var unclassifiedSites: [DomainUsage] = []
     @Published var categories: [Category] = []
     @Published var selectedCategoryId: Int64?
     @Published var breakdownApps: [AppUsage] = []
@@ -81,27 +82,37 @@ final class DashboardViewModel: ObservableObject {
         }
     }
 
+    func quickClassifyDomain(_ domain: String, to categoryId: Int64) {
+        do {
+            try QuickClassify.assignDomain(domain: domain, to: categoryId, in: dbPool)
+        } catch {
+            print("QuickClassify domain failed: \(error)")
+        }
+    }
+
     private func subscribe() {
         let day = date
-        let observation = ValueObservation.tracking { db -> (DaySummary, [AppUsage], [DomainUsage], [AppUsage], [Category]) in
+        let observation = ValueObservation.tracking { db -> (DaySummary, [AppUsage], [DomainUsage], [AppUsage], [DomainUsage], [Category]) in
             let now = Date()
             let summary = try DashboardQueries.summary(db, day: day, now: now)
             let top = try DashboardQueries.topApps(db, day: day, limit: 10, now: now)
             let sites = try DashboardQueries.topDomains(db, day: day, limit: 10, now: now)
             let unclassified = try DashboardQueries.unclassifiedApps(db, day: day, now: now)
+            let unclassifiedSites = try DashboardQueries.unclassifiedDomains(db, day: day, now: now)
             let categories = try Category.order(Category.Columns.sortOrder).fetchAll(db)
-            return (summary, top, sites, unclassified, categories)
+            return (summary, top, sites, unclassified, unclassifiedSites, categories)
         }
 
         observationCancellable = observation
             .publisher(in: dbPool)
             .receive(on: DispatchQueue.main)
             .sink(receiveCompletion: { _ in },
-                  receiveValue: { [weak self] summary, top, sites, unclassified, categories in
+                  receiveValue: { [weak self] summary, top, sites, unclassified, unclassifiedSites, categories in
                       self?.summary = summary
                       self?.topApps = top
                       self?.topSites = sites
                       self?.unclassified = unclassified
+                      self?.unclassifiedSites = unclassifiedSites
                       self?.categories = categories
                       if let cid = self?.selectedCategoryId {
                           self?.loadBreakdown(categoryId: cid)
@@ -127,18 +138,20 @@ final class DashboardViewModel: ObservableObject {
     private func refreshFromTicker() async {
         let day = date
         do {
-            let result = try await dbPool.read { db -> (DaySummary, [AppUsage], [DomainUsage], [AppUsage]) in
+            let result = try await dbPool.read { db -> (DaySummary, [AppUsage], [DomainUsage], [AppUsage], [DomainUsage]) in
                 let now = Date()
                 let summary = try DashboardQueries.summary(db, day: day, now: now)
                 let top = try DashboardQueries.topApps(db, day: day, limit: 10, now: now)
                 let sites = try DashboardQueries.topDomains(db, day: day, limit: 10, now: now)
                 let unclassified = try DashboardQueries.unclassifiedApps(db, day: day, now: now)
-                return (summary, top, sites, unclassified)
+                let unclassifiedSites = try DashboardQueries.unclassifiedDomains(db, day: day, now: now)
+                return (summary, top, sites, unclassified, unclassifiedSites)
             }
             self.summary = result.0
             self.topApps = result.1
             self.topSites = result.2
             self.unclassified = result.3
+            self.unclassifiedSites = result.4
             if let cid = selectedCategoryId {
                 loadBreakdown(categoryId: cid)
             }
