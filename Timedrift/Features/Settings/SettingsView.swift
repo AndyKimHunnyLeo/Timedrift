@@ -35,8 +35,20 @@ struct SettingsView: View {
                         tracker.developerMode = newValue
                     }
                 ))
-                Text("Auto-start on login is coming in a future version.")
-                    .font(.caption).foregroundStyle(.secondary)
+                Toggle("Launch at login", isOn: $settings.launchAtLogin)
+                if settings.launchAtLoginRequiresApproval {
+                    HStack(spacing: 6) {
+                        Text("Approve in System Settings → General → Login Items.")
+                            .font(.caption).foregroundStyle(.secondary)
+                        Button("Open") {
+                            if let url = URL(string: "x-apple.systempreferences:com.apple.LoginItems-Settings.extension") {
+                                NSWorkspace.shared.open(url)
+                            }
+                        }
+                        .buttonStyle(.link)
+                        .font(.caption)
+                    }
+                }
 
                 Section("Reports") {
                     Toggle("Weekly report notification", isOn: $settings.weeklyReportNotificationEnabled)
@@ -47,6 +59,7 @@ struct SettingsView: View {
             Spacer()
         }
         .padding(20)
+        .onAppear { settings.refreshLaunchAtLoginStatus() }
     }
 
     // MARK: Tracking
