@@ -1,5 +1,6 @@
 import Foundation
 import Combine
+import ServiceManagement
 
 @MainActor
 final class AppSettings: ObservableObject {
@@ -25,6 +26,13 @@ final class AppSettings: ObservableObject {
         didSet { UserDefaults.standard.set(weeklyReportNotificationEnabled, forKey: Keys.weeklyReportNotif) }
     }
 
+    @Published var launchAtLogin: Bool = false {
+        didSet {
+            guard oldValue != launchAtLogin else { return }
+            applyLaunchAtLogin(enabled: launchAtLogin, previous: oldValue)
+        }
+    }
+
     private init() {
         let defaults = UserDefaults.standard
         let storedPolling = defaults.double(forKey: Keys.polling)
@@ -34,6 +42,51 @@ final class AppSettings: ObservableObject {
         self.developerMode = defaults.bool(forKey: Keys.devMode)
         self.hasShownWelcome = defaults.bool(forKey: Keys.welcome)
         self.weeklyReportNotificationEnabled = defaults.bool(forKey: Keys.weeklyReportNotif)
+        let status = SMAppService.mainApp.status
+        self.launchAtLogin = (status == .enabled || status == .requiresApproval)
+    }
+
+    var launchAtLoginRequiresApproval: Bool {
+        SMAppService.mainApp.status == .requiresApproval
+    }
+
+    func refreshLaunchAtLoginStatus() {
+        let status = SMAppService.mainApp.status
+        let isOn = (status == .enabled || status == .requiresApproval)
+        if launchAtLogin != isOn {
+            suppressDidSet = true
+            launchAtLogin = isOn
+            suppressDidSet = false
+        }
+    }
+
+    private var suppressDidSet = false
+
+    private func applyLaunchAtLogin(enabled: Bool, previous: Bool) {
+        guard !suppressDidSet else { return }
+        let service = SMAppService.mainApp
+        do {
+            if enabled {
+                try service.register()
+            } else {
+                try service.unregister()
+            }
+            let postStatus = service.status
+            let succeeded: Bool = enabled
+                ? (postStatus == .enabled || postStatus == .requiresApproval)
+                : (postStatus == .notRegistered || postStatus == .notFound)
+            if !succeeded {
+                revert(to: previous)
+            }
+        } catch {
+            revert(to: previous)
+        }
+    }
+
+    private func revert(to previous: Bool) {
+        suppressDidSet = true
+        launchAtLogin = previous
+        suppressDidSet = false
     }
 
     private enum Keys {
